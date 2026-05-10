@@ -1,63 +1,32 @@
 # CanIRunIt
 
-Check if your hardware can run any HuggingFace model before you download it.
+A web tool that tells you whether your hardware can run a HuggingFace model before you download it.
 
-Paste a model ID and instantly see storage size, VRAM requirements across all quantization formats, and hardware compatibility.
+Paste a model ID and get storage size, VRAM requirements across quantization formats, and a compatibility check against common GPUs.
 
-**Live:** [canirunit.vercel.app](https://canirunit.vercel.app) <!-- update once deployed -->
+## What it covers
 
-## Features
+**Storage estimates** for FP32, FP16, BF16, INT8, INT4, and 23 GGUF quantization variants (Q4_K_M, IQ3_M, Q8_0, and so on), based on parameter count and bits per weight.
 
-- Storage estimates across all major formats (FP32, FP16, BF16, INT8, INT4, and 23 GGUF variants)
-- VRAM requirements with 20% inference overhead
-- KV cache calculation with adjustable context length (512 to 128K)
-- Hardware compatibility for 15+ GPU configurations
-- Gated/private model support via HuggingFace token (never stored or persisted)
-- Shareable links that encode model ID and quantization in the URL hash
+**VRAM requirements** for each quantization format, with a separate KV cache estimate that updates as you adjust the context length slider (512 to 128K tokens).
 
-## Local development
+**Hardware compatibility** across consumer GPUs (RTX 4090, 3090, 4080, 4070, 3080), prosumer cards (A4000, RTX 4000 Ada), cloud instances (A100, H100, A10G, L4, T4), Apple Silicon (unified memory), and CPU-only setups.
 
-No build step required.
+**Private and gated models** are supported. If a model requires authentication, the tool prompts for a HuggingFace access token. The token is held in memory for that session only and never stored anywhere.
+
+**Shareable links** encode the model ID and selected quantization in the URL hash, so you can share a direct link to a specific result.
+
+## Running locally
 
 ```bash
 python -m http.server 8080
-# open http://localhost:8080
 ```
 
-Or with Node:
-
-```bash
-npx serve .
-```
-
-ES modules require a proper HTTP server -- opening `index.html` directly via `file://` will not work.
+Then open `http://localhost:8080`. A proper HTTP server is required because the app uses ES modules.
 
 ## Deployment
 
-Works on GitHub Pages, Vercel, Netlify, or any static host. No environment variables or server-side code needed.
-
-**GitHub Pages:** push to `main`, enable Pages from the repo settings, select the root as source.
-
-**Vercel:** import the repo, framework preset = "Other", no build command, output directory = `.`
-
-## Contributing
-
-**Add hardware:** edit `js/hardware.js` -- each entry needs `id`, `name`, `vramGb`, `category`.
-
-**Update quantizations:** edit the `QUANTIZATIONS` array in `js/calculator.js`.
-
-**Fix a calculation:** the math lives in `js/calculator.js`. The KV cache formula is:
-```
-2 x num_layers x num_kv_heads x head_dim x context_length x bytes_per_element
-```
-
-## Notes
-
-- KV cache uses fp16 precision for the estimate
-- Apple Silicon effective VRAM = total RAM - 4 GB (OS reservation)
-- VRAM estimates are for inference only; training requires significantly more
-- Parameter counts come from `safetensors.total` in the HuggingFace API when available, which is more accurate than parsing the model name
-- GQA models (Llama 3, Mistral, Gemma) use `num_key_value_heads` for the KV cache calculation
+Static files only, no build step, no environment variables. Works on GitHub Pages, Vercel, Netlify, or any static host.
 
 ## License
 
