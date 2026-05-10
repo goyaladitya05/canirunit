@@ -24,6 +24,7 @@ function formatContext(tokens) {
   if (tokens >= 8192) return '8K';
   if (tokens >= 4096) return '4K';
   if (tokens >= 2048) return '2K';
+  if (tokens >= 1024) return '1K';
   return tokens.toLocaleString();
 }
 
