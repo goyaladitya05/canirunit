@@ -3,9 +3,9 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 5px var(--space-3);
+  padding: 6px var(--space-4);
   border-radius: var(--radius);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   transition: background var(--transition), border-color var(--transition), color var(--transition);
   white-space: nowrap;
@@ -58,7 +58,7 @@
 .input-wrap {
   display: flex;
   gap: var(--space-2);
-  max-width: 480px;
+  max-width: 560px;
   margin: 0 auto;
 }
 
@@ -68,8 +68,8 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--text-primary);
-  padding: 8px var(--space-3);
-  font-size: 14px;
+  padding: 10px var(--space-4);
+  font-size: 15px;
   transition: border-color var(--transition), box-shadow var(--transition);
   outline: none;
 }
@@ -106,9 +106,9 @@
 }
 
 .model-card__name {
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   margin-bottom: var(--space-1);
 }
 
@@ -141,7 +141,7 @@
 }
 
 .model-card__stat-value {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--text-primary);
   font-family: var(--font-mono);
@@ -191,7 +191,7 @@
 /* Quant table */
 .quant-table {
   width: 100%;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .quant-table th {
@@ -211,7 +211,7 @@
 }
 
 .quant-table td {
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-3);
   border-bottom: 1px solid var(--border-muted);
   font-family: var(--font-mono);
   color: var(--text-secondary);
@@ -308,7 +308,7 @@
 }
 
 .hw-card__name {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--text-primary);
 }

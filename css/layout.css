@@ -2,14 +2,14 @@ body {
   background: var(--bg-primary);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 15px;
   min-height: 100vh;
 }
 
 /* Header */
 .site-header {
   border-bottom: 1px solid var(--border);
-  padding: var(--space-3) 0;
+  padding: var(--space-4) 0;
   position: sticky;
   top: 0;
   background: var(--bg-primary);
@@ -17,26 +17,26 @@ body {
 }
 
 .site-header .inner {
-  max-width: 960px;
+  max-width: 1200px;
   margin: 0 auto;
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-6);
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
 .logo {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-primary);
-  letter-spacing: -0.01em;
+  font-size: 20px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.03em;
 }
 
 /* Main layout */
 .container {
-  max-width: 960px;
+  max-width: 1200px;
   margin: 0 auto;
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-6);
 }
 
 main {
@@ -45,25 +45,26 @@ main {
 
 /* Hero section (step 1) */
 .hero {
-  max-width: 560px;
+  max-width: 680px;
   margin: 0 auto;
   text-align: center;
   padding: var(--space-12) 0 var(--space-10);
 }
 
 .hero-title {
-  font-size: 28px;
+  font-size: 40px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
   color: var(--text-primary);
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-4);
+  line-height: 1.15;
 }
 
 .hero-sub {
-  font-size: 15px;
+  font-size: 17px;
   color: var(--text-secondary);
   margin-bottom: var(--space-8);
-  line-height: 1.6;
+  line-height: 1.65;
 }
 
 /* Steps */
@@ -90,17 +91,17 @@ main {
 }
 
 .section-title {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
 }
 
 /* Hardware grid */
 .hw-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: var(--space-3);
 }
 
@@ -129,6 +130,12 @@ main {
   margin-bottom: var(--space-6);
 }
 
+@media (max-width: 900px) {
+  .hw-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 @media (max-width: 640px) {
   .hero {
     padding: var(--space-8) 0 var(--space-6);
@@ -136,7 +143,11 @@ main {
   }
 
   .hero-title {
-    font-size: 22px;
+    font-size: 28px;
+  }
+
+  .hero-sub {
+    font-size: 15px;
   }
 
   .hw-grid {
@@ -145,5 +156,13 @@ main {
 
   main {
     padding: var(--space-6) 0 var(--space-8);
+  }
+
+  .container {
+    padding: 0 var(--space-4);
+  }
+
+  .site-header .inner {
+    padding: 0 var(--space-4);
   }
 }
