@@ -1,30 +1,72 @@
 export const HARDWARE = [
   // Consumer GPUs
-  { id: 'rtx4090',      name: 'RTX 4090',       vramGb: 23.5, category: 'consumer',  userInput: false },
-  { id: 'rtx3090',      name: 'RTX 3090',       vramGb: 23.5, category: 'consumer',  userInput: false },
-  { id: 'rtx4080',      name: 'RTX 4080',       vramGb: 15.5, category: 'consumer',  userInput: false },
-  { id: 'rtx4070',      name: 'RTX 4070',       vramGb: 11.5, category: 'consumer',  userInput: false },
-  { id: 'rtx3080',      name: 'RTX 3080',       vramGb: 9.5,  category: 'consumer',  userInput: false },
+  { id: 'rtx4090',    name: 'RTX 4090',     vramGb: 23.5, category: 'consumer', bandwidthGBs: 1008 },
+  { id: 'rtx3090',    name: 'RTX 3090',     vramGb: 23.5, category: 'consumer', bandwidthGBs: 936  },
+  { id: 'rtx4080',    name: 'RTX 4080',     vramGb: 15.5, category: 'consumer', bandwidthGBs: 717  },
+  { id: 'rtx4070',    name: 'RTX 4070',     vramGb: 11.5, category: 'consumer', bandwidthGBs: 504  },
+  { id: 'rtx3080',    name: 'RTX 3080',     vramGb: 9.5,  category: 'consumer', bandwidthGBs: 760  },
 
   // Prosumer
-  { id: 'rtx4000ada',   name: 'RTX 4000 Ada',   vramGb: 19.5, category: 'prosumer',  userInput: false },
-  { id: 'a4000',        name: 'A4000',           vramGb: 15.5, category: 'prosumer',  userInput: false },
+  { id: 'rtx4000ada', name: 'RTX 4000 Ada', vramGb: 19.5, category: 'prosumer', bandwidthGBs: 576  },
+  { id: 'a4000',      name: 'A4000',        vramGb: 15.5, category: 'prosumer', bandwidthGBs: 448  },
 
   // Cloud / Pro
-  { id: 'h100',         name: 'H100 SXM',        vramGb: 79,   category: 'cloud',     userInput: false },
-  { id: 'a100_80',      name: 'A100 80GB',       vramGb: 79,   category: 'cloud',     userInput: false },
-  { id: 'a100_40',      name: 'A100 40GB',       vramGb: 39,   category: 'cloud',     userInput: false },
-  { id: 'l4',           name: 'L4',              vramGb: 22.5, category: 'cloud',     userInput: false },
-  { id: 'a10g',         name: 'A10G',            vramGb: 21.5, category: 'cloud',     userInput: false },
-  { id: 't4',           name: 'T4',              vramGb: 14.5, category: 'cloud',     userInput: false },
+  { id: 'h100',       name: 'H100 SXM',     vramGb: 79,   category: 'cloud',    bandwidthGBs: 3350 },
+  { id: 'a100_80',    name: 'A100 80GB',    vramGb: 79,   category: 'cloud',    bandwidthGBs: 2039 },
+  { id: 'a100_40',    name: 'A100 40GB',    vramGb: 39,   category: 'cloud',    bandwidthGBs: 1555 },
+  { id: 'l4',         name: 'L4',           vramGb: 22.5, category: 'cloud',    bandwidthGBs: 300  },
+  { id: 'a10g',       name: 'A10G',         vramGb: 21.5, category: 'cloud',    bandwidthGBs: 600  },
+  { id: 't4',         name: 'T4',           vramGb: 14.5, category: 'cloud',    bandwidthGBs: 300  },
 
-  // Apple Silicon (unified memory)
-  { id: 'apple',        name: 'Apple Silicon',   vramGb: null, category: 'apple',     userInput: true,  defaultGb: 16,
-    note: 'Usable = RAM - 4GB for OS. Enter your total unified memory.' },
+  // Apple Silicon (unified memory) -- uses APPLE_PRESETS dropdown
+  { id: 'apple',      name: 'Apple Silicon', vramGb: null, category: 'apple', userInput: true, defaultGb: 16 },
 
   // CPU / RAM
-  { id: 'cpu',          name: 'CPU (RAM only)',  vramGb: null, category: 'cpu',       userInput: true,  defaultGb: 32,
+  { id: 'cpu',        name: 'CPU (RAM only)', vramGb: null, category: 'cpu',  userInput: true, defaultGb: 32,
     note: 'Inference via CPU is very slow but possible with enough RAM.' },
+];
+
+// Apple Silicon presets with chip bandwidth (GB/s).
+// group field used for <optgroup> headings.
+export const APPLE_PRESETS = [
+  { label: 'M4 16GB',        ram: 16,  bandwidth: 120, group: 'M4' },
+  { label: 'M4 32GB',        ram: 32,  bandwidth: 120, group: 'M4' },
+  { label: 'M4 Pro 24GB',    ram: 24,  bandwidth: 273, group: 'M4' },
+  { label: 'M4 Pro 48GB',    ram: 48,  bandwidth: 273, group: 'M4' },
+  { label: 'M4 Pro 96GB',    ram: 96,  bandwidth: 273, group: 'M4' },
+  { label: 'M4 Max 36GB',    ram: 36,  bandwidth: 546, group: 'M4' },
+  { label: 'M4 Max 48GB',    ram: 48,  bandwidth: 546, group: 'M4' },
+  { label: 'M4 Max 64GB',    ram: 64,  bandwidth: 546, group: 'M4' },
+  { label: 'M4 Max 128GB',   ram: 128, bandwidth: 546, group: 'M4' },
+  { label: 'M3 8GB',         ram: 8,   bandwidth: 100, group: 'M3' },
+  { label: 'M3 16GB',        ram: 16,  bandwidth: 100, group: 'M3' },
+  { label: 'M3 24GB',        ram: 24,  bandwidth: 100, group: 'M3' },
+  { label: 'M3 Pro 18GB',    ram: 18,  bandwidth: 153, group: 'M3' },
+  { label: 'M3 Pro 36GB',    ram: 36,  bandwidth: 153, group: 'M3' },
+  { label: 'M3 Max 36GB',    ram: 36,  bandwidth: 300, group: 'M3' },
+  { label: 'M3 Max 48GB',    ram: 48,  bandwidth: 300, group: 'M3' },
+  { label: 'M3 Max 64GB',    ram: 64,  bandwidth: 300, group: 'M3' },
+  { label: 'M3 Max 96GB',    ram: 96,  bandwidth: 300, group: 'M3' },
+  { label: 'M3 Max 128GB',   ram: 128, bandwidth: 300, group: 'M3' },
+  { label: 'M2 8GB',         ram: 8,   bandwidth: 100, group: 'M2' },
+  { label: 'M2 16GB',        ram: 16,  bandwidth: 100, group: 'M2' },
+  { label: 'M2 24GB',        ram: 24,  bandwidth: 100, group: 'M2' },
+  { label: 'M2 Pro 16GB',    ram: 16,  bandwidth: 200, group: 'M2' },
+  { label: 'M2 Pro 32GB',    ram: 32,  bandwidth: 200, group: 'M2' },
+  { label: 'M2 Max 32GB',    ram: 32,  bandwidth: 400, group: 'M2' },
+  { label: 'M2 Max 64GB',    ram: 64,  bandwidth: 400, group: 'M2' },
+  { label: 'M2 Max 96GB',    ram: 96,  bandwidth: 400, group: 'M2' },
+  { label: 'M2 Ultra 64GB',  ram: 64,  bandwidth: 800, group: 'M2' },
+  { label: 'M2 Ultra 128GB', ram: 128, bandwidth: 800, group: 'M2' },
+  { label: 'M2 Ultra 192GB', ram: 192, bandwidth: 800, group: 'M2' },
+  { label: 'M1 8GB',         ram: 8,   bandwidth: 68,  group: 'M1' },
+  { label: 'M1 16GB',        ram: 16,  bandwidth: 68,  group: 'M1' },
+  { label: 'M1 Pro 16GB',    ram: 16,  bandwidth: 200, group: 'M1' },
+  { label: 'M1 Pro 32GB',    ram: 32,  bandwidth: 200, group: 'M1' },
+  { label: 'M1 Max 32GB',    ram: 32,  bandwidth: 400, group: 'M1' },
+  { label: 'M1 Max 64GB',    ram: 64,  bandwidth: 400, group: 'M1' },
+  { label: 'M1 Ultra 64GB',  ram: 64,  bandwidth: 800, group: 'M1' },
+  { label: 'M1 Ultra 128GB', ram: 128, bandwidth: 800, group: 'M1' },
 ];
 
 export const CATEGORY_LABELS = {
@@ -35,13 +77,11 @@ export const CATEGORY_LABELS = {
   cpu: 'CPU',
 };
 
-// Returns a ratio of required/available (can exceed 1)
 export function scoreCompatibility(requiredBytes, availableGb) {
   const availableBytes = availableGb * 1e9;
   return requiredBytes / availableBytes;
 }
 
-// < 0.70 = green, 0.70-0.95 = yellow, >= 0.95 = red
 export function compatClass(ratio) {
   if (ratio < 0.70) return 'green';
   if (ratio < 0.95) return 'yellow';
@@ -55,11 +95,9 @@ export function compatLabel(ratio) {
   return "Won't fit";
 }
 
-// Effective VRAM for user-input hardware
 export function effectiveVram(hw, userInputGb) {
   if (!hw.userInput) return hw.vramGb;
   const entered = userInputGb ?? hw.defaultGb ?? 16;
-  // Apple: subtract 4GB for OS; CPU: use full value
   if (hw.id === 'apple') return Math.max(1, entered - 4);
   return Math.max(1, entered);
 }

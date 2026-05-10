@@ -1,11 +1,11 @@
-import { fetchModelData, setToken, clearToken, hasToken } from './api.js';
+import { fetchModelData, fetchTrendingModels, setToken, clearToken, hasToken } from './api.js';
 import { parseModelInfo } from './parser.js';
 import { calcAllQuantRows, calcKVCacheBytes, calcVRAMBytes, calcStorageBytes, getQuant, formatBytes } from './calculator.js';
-import { HARDWARE, scoreCompatibility, compatClass, compatLabel, effectiveVram } from './hardware.js';
+import { HARDWARE, APPLE_PRESETS, scoreCompatibility, compatClass, compatLabel, effectiveVram } from './hardware.js';
 import {
   renderModelSummary, renderQuantTable, renderHardwareGrid, renderContextSlider,
   renderError, showTokenPrompt, renderTokenBar, showLoading, hideLoading,
-  updateQuantTableSelection, sliderToContext,
+  updateQuantTableSelection, renderTrendingChips, sliderToContext,
 } from './ui.js';
 import { decodeHash, updateHash, clearHash } from './share.js';
 
@@ -17,6 +17,9 @@ const state = {
   activeQuantKey: 'Q4_K_M',
   contextLength: 4096,
   userVramOverrides: {},
+  userBandwidth: {},      // { hwId: bandwidthGBs } -- set for Apple presets
+  gpuMultiplier: 1,       // 1 / 2 / 4 tensor-parallel GPU count
+  applePresetIdx: 0,      // index into APPLE_PRESETS
   hasToken: false,
 };
 
@@ -36,6 +39,7 @@ const step2Content = document.getElementById('step2-content');
 const step3Content = document.getElementById('step3-content');
 const step4Content = document.getElementById('step4-content');
 const step5Content = document.getElementById('step5-content');
+const trendingWrap = document.getElementById('trending-wrap');
 
 // ---- Step visibility ----
 
@@ -50,6 +54,28 @@ function showResultSteps() {
   step1.classList.remove('step--active');
   [step2, step3, step4, step5].forEach(el => el.classList.add('step--active'));
   window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ---- Helpers ----
+
+function getActiveRow() {
+  const rows = calcAllQuantRows(state.modelInfo, state.contextLength);
+  return rows.find(r => r.key === state.activeQuantKey) || rows[0];
+}
+
+function getAllRows() {
+  return calcAllQuantRows(state.modelInfo, state.contextLength);
+}
+
+function reRenderHardwareGrid() {
+  const activeRow = getActiveRow();
+  const allRows = getAllRows();
+  renderHardwareGrid(
+    step4Content, state.modelInfo, activeRow, state.userVramOverrides,
+    state.contextLength, state.gpuMultiplier, state.userBandwidth, allRows, state.applePresetIdx
+  );
+  attachHardwareListeners();
+  attachMultiGPUListeners();
 }
 
 // ---- Core fetch + render flow ----
@@ -102,8 +128,6 @@ async function loadModel(modelId) {
 
   const modelInfo = parseModelInfo(modelId, result.apiData, result.configData);
   state.modelInfo = modelInfo;
-
-  // Default context to model's max, capped at 4096 for initial view
   state.contextLength = Math.min(modelInfo.contextLength, 4096);
 
   renderResults();
@@ -121,23 +145,22 @@ async function loadModel(modelId) {
   }
 }
 
-function getActiveRow() {
-  const rows = calcAllQuantRows(state.modelInfo, state.contextLength);
-  return rows.find(r => r.key === state.activeQuantKey) || rows[0];
-}
-
 function renderResults() {
-  const rows = calcAllQuantRows(state.modelInfo, state.contextLength);
-  const activeRow = rows.find(r => r.key === state.activeQuantKey) || rows[0];
+  const allRows = getAllRows();
+  const activeRow = allRows.find(r => r.key === state.activeQuantKey) || allRows[0];
   if (activeRow) state.activeQuantKey = activeRow.key;
 
   renderModelSummary(step2Content, state.modelInfo);
-  renderQuantTable(step3Content, state.modelInfo, rows, state.activeQuantKey);
-  renderHardwareGrid(step4Content, state.modelInfo, activeRow, state.userVramOverrides, state.contextLength);
+  renderQuantTable(step3Content, state.modelInfo, allRows, state.activeQuantKey);
+  renderHardwareGrid(
+    step4Content, state.modelInfo, activeRow, state.userVramOverrides,
+    state.contextLength, state.gpuMultiplier, state.userBandwidth, allRows, state.applePresetIdx
+  );
   renderContextSlider(step5Content, state.modelInfo, activeRow, state.contextLength);
 
   attachQuantTableListeners();
   attachHardwareListeners();
+  attachMultiGPUListeners();
   attachSliderListener();
   attachStep2Nav();
 
@@ -154,28 +177,49 @@ function attachQuantTableListeners() {
       state.activeQuantKey = key;
       updateQuantTableSelection(key);
       updateHash(state.modelId, key);
-
-      const rows = calcAllQuantRows(state.modelInfo, state.contextLength);
-      const activeRow = rows.find(r => r.key === key);
-      renderHardwareGrid(step4Content, state.modelInfo, activeRow, state.userVramOverrides, state.contextLength);
+      reRenderHardwareGrid();
+      const activeRow = getActiveRow();
       renderContextSlider(step5Content, state.modelInfo, activeRow, state.contextLength);
-      attachHardwareListeners();
       attachSliderListener();
     });
   });
 }
 
 function attachHardwareListeners() {
+  // CPU number input
   document.querySelectorAll('.hw-card__input').forEach(input => {
     input.addEventListener('change', () => {
       const hwId = input.dataset.hw;
       const val = parseFloat(input.value);
       if (!isNaN(val) && val > 0) {
         state.userVramOverrides[hwId] = val;
-        const activeRow = getActiveRow();
-        renderHardwareGrid(step4Content, state.modelInfo, activeRow, state.userVramOverrides, state.contextLength);
-        attachHardwareListeners();
+        reRenderHardwareGrid();
       }
+    });
+  });
+
+  // Apple Silicon preset dropdown
+  const appleSelect = document.getElementById('hw-select-apple');
+  if (appleSelect) {
+    appleSelect.addEventListener('change', () => {
+      const idx = parseInt(appleSelect.value, 10);
+      if (isNaN(idx)) return;
+      state.applePresetIdx = idx;
+      const preset = APPLE_PRESETS[idx];
+      state.userVramOverrides['apple'] = preset.ram;
+      state.userBandwidth['apple'] = preset.bandwidth;
+      reRenderHardwareGrid();
+    });
+  }
+}
+
+function attachMultiGPUListeners() {
+  document.querySelectorAll('.gpu-mult-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const mult = parseInt(btn.dataset.mult, 10);
+      if (mult === state.gpuMultiplier) return;
+      state.gpuMultiplier = mult;
+      reRenderHardwareGrid();
     });
   });
 }
@@ -188,19 +232,16 @@ function attachSliderListener() {
     const ctx = sliderToContext(parseInt(slider.value, 10));
     state.contextLength = ctx;
 
-    // Update display
     const display = document.getElementById('ctx-display');
     if (display) display.textContent = formatContextLabel(ctx) + ' tokens';
 
-    // Recalculate KV cache for active quant
     const modelInfo = state.modelInfo;
     const activeQuantObj = getQuant(state.activeQuantKey);
     if (!activeQuantObj) return;
 
-    const { calcKVCacheBytes: kvFn, calcVRAMBytes: vramFn, calcStorageBytes: storageFn } = getCalcFns();
-    const storageBytes = storageFn(modelInfo.parameterCount, activeQuantObj.bpw);
-    const vramBytes = vramFn(storageBytes);
-    const kvBytes = modelInfo.hasConfig ? kvFn(modelInfo, ctx) : 0;
+    const storageBytes = calcStorageBytes(modelInfo.parameterCount, activeQuantObj.bpw);
+    const vramBytes = calcVRAMBytes(storageBytes);
+    const kvBytes = modelInfo.hasConfig ? calcKVCacheBytes(modelInfo, ctx) : 0;
     const totalVram = vramBytes + kvBytes;
 
     const kvEl = document.getElementById('kv-size');
@@ -208,21 +249,9 @@ function attachSliderListener() {
     if (kvEl) kvEl.textContent = (kvBytes / 1e9).toFixed(3) + ' GB';
     if (totalEl) totalEl.textContent = (totalVram / 1e9).toFixed(2) + ' GB';
 
-    // Update quant table KV/total columns live
     updateQuantTableKV(modelInfo, ctx);
-
-    // Update hardware grid
-    const rows = calcAllQuantRows(modelInfo, ctx);
-    const activeRow = rows.find(r => r.key === state.activeQuantKey);
-    if (activeRow) {
-      renderHardwareGrid(step4Content, modelInfo, activeRow, state.userVramOverrides, ctx);
-      attachHardwareListeners();
-    }
+    reRenderHardwareGrid();
   });
-}
-
-function getCalcFns() {
-  return { calcKVCacheBytes, calcVRAMBytes, calcStorageBytes };
 }
 
 function updateQuantTableKV(modelInfo, contextLength) {
@@ -232,7 +261,6 @@ function updateQuantTableKV(modelInfo, contextLength) {
     const row = rows.find(r => r.key === key);
     if (!row) return;
     const cells = tr.querySelectorAll('td');
-    // columns: label, bpw, storage, vram, kv, total (if hasConfig)
     if (modelInfo.hasConfig && cells.length >= 6) {
       cells[4].textContent = row.kvBytes > 0 ? formatBytes(row.kvBytes) : '-';
       cells[5].textContent = formatBytes(row.totalVram);
@@ -274,10 +302,8 @@ function attachStep2Nav() {
 modelForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const raw = modelInput.value.trim();
-
   if (!raw) return;
 
-  // Validate model ID: namespace/name or single-word (e.g. gpt2)
   if (!/^[\w.\-]+\/[\w.\-]+$/.test(raw) && !/^[\w.\-]+$/.test(raw)) {
     inputError.textContent = 'Invalid model ID format. Example: mistralai/Mistral-7B-v0.1';
     inputError.style.display = 'block';
@@ -288,13 +314,28 @@ modelForm.addEventListener('submit', async (e) => {
   await loadModel(raw);
 });
 
+// ---- Trending chip clicks ----
+
+trendingWrap.addEventListener('click', (e) => {
+  const chip = e.target.closest('.trending-chip');
+  if (!chip) return;
+  const modelId = chip.dataset.model;
+  modelInput.value = modelId;
+  inputError.style.display = 'none';
+  loadModel(modelId);
+});
+
 // ---- Shareable URL on load ----
 
 const hashData = decodeHash();
 if (hashData?.modelId) {
   modelInput.value = hashData.modelId;
-  if (hashData.quantKey) {
-    state.activeQuantKey = hashData.quantKey;
-  }
+  if (hashData.quantKey) state.activeQuantKey = hashData.quantKey;
   loadModel(hashData.modelId);
 }
+
+// ---- Fetch trending (non-blocking) ----
+
+fetchTrendingModels().then(models => {
+  renderTrendingChips(trendingWrap, models);
+});

@@ -6,7 +6,7 @@ export const QUANTIZATIONS = [
   { key: 'int8',      label: 'INT8',       bpw: 8,    family: 'standard' },
   { key: 'int4',      label: 'INT4',       bpw: 4,    family: 'standard' },
 
-  // GGUF formats
+  // GGUF formats (ordered highest quality → lowest)
   { key: 'Q8_0',      label: 'Q8_0',       bpw: 8.5,  family: 'gguf' },
   { key: 'Q6_K',      label: 'Q6_K',       bpw: 6.59, family: 'gguf' },
   { key: 'Q5_K_M',    label: 'Q5_K_M',     bpw: 5.69, family: 'gguf' },
@@ -36,7 +36,6 @@ export function getQuant(key) {
   return QUANTIZATIONS.find(q => q.key === key);
 }
 
-// Returns bytes
 export function calcStorageBytes(paramCountBillions, bpw) {
   return paramCountBillions * 1e9 * bpw / 8;
 }
@@ -46,8 +45,7 @@ export function calcVRAMBytes(storageBytes) {
   return storageBytes * 1.2;
 }
 
-// KV cache bytes for transformer LLMs
-// bytesPerElement = 2 for fp16 (default)
+// KV cache bytes for transformer LLMs (fp16 by default)
 export function calcKVCacheBytes(modelInfo, contextLength, bytesPerElement = 2) {
   const { numLayers, numKVHeads, numHeads, hiddenSize } = modelInfo;
   if (!numLayers || !numHeads || !hiddenSize) return 0;
@@ -65,7 +63,6 @@ export function formatBytes(bytes) {
   return (bytes / 1e3).toFixed(0) + ' KB';
 }
 
-// Compute all quant rows for the table
 export function calcAllQuantRows(modelInfo, contextLength) {
   const { parameterCount, hasConfig } = modelInfo;
   if (!parameterCount) return [];
@@ -86,4 +83,22 @@ export function calcAllQuantRows(modelInfo, contextLength) {
       totalVram,
     };
   });
+}
+
+// Memory-bandwidth-limited token throughput estimate (batch=1, single sequence).
+// Formula: TPS ≈ bandwidth × efficiency / bytes_per_token
+// Accuracy: ±50% for consumer/prosumer; less accurate for very high-bandwidth cloud GPUs
+// where the model may become compute-bound at larger batch sizes.
+export function calcTokensPerSecond(params_B, bpw, bandwidthGBs) {
+  if (!params_B || !bpw || !bandwidthGBs) return null;
+  return Math.round((bandwidthGBs * 8 * 0.55) / (params_B * bpw));
+}
+
+// Returns the key of the highest-quality quant whose totalVram fits in availableGb.
+// rows must be ordered highest-bpw first (as produced by calcAllQuantRows).
+export function getBestQuantKey(rows, availableGb) {
+  if (!rows || !availableGb) return null;
+  const availBytes = availableGb * 1e9;
+  const fit = rows.find(r => r.totalVram <= availBytes);
+  return fit ? fit.key : null;
 }

@@ -1,5 +1,5 @@
-import { QUANTIZATIONS, formatBytes } from './calculator.js';
-import { HARDWARE, CATEGORY_LABELS, compatClass, compatLabel, effectiveVram, scoreCompatibility } from './hardware.js';
+import { QUANTIZATIONS, formatBytes, calcTokensPerSecond, getBestQuantKey } from './calculator.js';
+import { HARDWARE, APPLE_PRESETS, CATEGORY_LABELS, compatClass, compatLabel, effectiveVram, scoreCompatibility } from './hardware.js';
 
 // ---- Utilities ----
 
@@ -9,11 +9,6 @@ function formatNumber(n) {
   if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M';
   if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
   return n.toString();
-}
-
-function formatParams(billions) {
-  if (!billions) return 'Unknown';
-  return billions.toFixed(2) + 'B parameters';
 }
 
 const CTX_MIN = 512;
@@ -47,18 +42,41 @@ function contextToSlider(tokens) {
   return Math.max(0, Math.min(100, ((Math.log2(tokens) - minLog) / (maxLog - minLog)) * 100));
 }
 
+function formatTps(tps) {
+  if (!tps || tps <= 0) return null;
+  if (tps >= 1000) return (tps / 1000).toFixed(1) + 'K tok/s';
+  return tps + ' tok/s';
+}
+
+// ---- Step 1: Trending chips ----
+
+export function renderTrendingChips(container, models) {
+  if (!models || models.length === 0) {
+    container.innerHTML = '';
+    return;
+  }
+  container.innerHTML = `
+    <div class="trending-section">
+      <span class="trending-label">Trending</span>
+      <div class="trending-chips">
+        ${models.map(m => `<button class="trending-chip" data-model="${m}">${m}</button>`).join('')}
+      </div>
+    </div>
+  `;
+}
+
 // ---- Step 2: Model Summary ----
 
 const MODEL_TYPE_META = {
-  llm:       { label: 'LLM',          cls: 'badge--blue' },
-  slm:       { label: 'SLM',          cls: 'badge--green' },
-  moe:       { label: 'MoE',          cls: 'badge--orange' },
-  vlm:       { label: 'VLM',          cls: 'badge--purple' },
-  audio:     { label: 'Audio',        cls: 'badge--teal' },
+  llm:       { label: 'LLM',          cls: 'badge--blue'    },
+  slm:       { label: 'SLM',          cls: 'badge--green'   },
+  moe:       { label: 'MoE',          cls: 'badge--orange'  },
+  vlm:       { label: 'VLM',          cls: 'badge--purple'  },
+  audio:     { label: 'Audio',        cls: 'badge--teal'    },
   encoder:   { label: 'Encoder-only', cls: 'badge--neutral' },
   embedding: { label: 'Embedding',    cls: 'badge--neutral' },
-  diffusion: { label: 'Diffusion',    cls: 'badge--pink' },
-  unknown:   { label: null,           cls: '' },
+  diffusion: { label: 'Diffusion',    cls: 'badge--pink'    },
+  unknown:   { label: null,           cls: ''               },
 };
 
 const VARIANT_META = {
@@ -191,20 +209,18 @@ function renderQuantRows(rows, activeQuantKey, hasConfig) {
   return html;
 }
 
-// Partial re-render: just update row selection classes and KV cache cells
 export function updateQuantTableSelection(activeQuantKey) {
   document.querySelectorAll('.quant-row').forEach(row => {
-    if (row.dataset.quant === activeQuantKey) {
-      row.classList.add('selected');
-    } else {
-      row.classList.remove('selected');
-    }
+    row.classList.toggle('selected', row.dataset.quant === activeQuantKey);
   });
 }
 
 // ---- Step 4: Hardware Grid ----
 
-export function renderHardwareGrid(container, modelInfo, activeRow, userVramOverrides, contextLength) {
+export function renderHardwareGrid(
+  container, modelInfo, activeRow, userVramOverrides, contextLength,
+  gpuMultiplier = 1, userBandwidth = {}, allRows = [], applePresetIdx = 0
+) {
   if (!activeRow) {
     container.innerHTML = '';
     return;
@@ -216,11 +232,21 @@ export function renderHardwareGrid(container, modelInfo, activeRow, userVramOver
     groups[hw.category].push(hw);
   });
 
+  const multBtns = [1, 2, 4].map(m => `
+    <button class="gpu-mult-btn${gpuMultiplier === m ? ' active' : ''}" data-mult="${m}">×${m}</button>
+  `).join('');
+
   let html = `
     <div class="section step--entering">
       <div class="section-header">
         <span class="section-title">Hardware compatibility</span>
-        <span class="note">Using ${activeRow.label} quantization</span>
+        <div class="hw-section-controls">
+          <span class="note">Using ${activeRow.label}</span>
+          <div class="gpu-mult-wrap" title="Tensor-parallel GPU count">
+            <span class="gpu-mult-label">GPUs</span>
+            <div class="gpu-mult-btns">${multBtns}</div>
+          </div>
+        </div>
       </div>
   `;
 
@@ -229,7 +255,10 @@ export function renderHardwareGrid(container, modelInfo, activeRow, userVramOver
       <div class="hw-group">
         <div class="hw-group-title">${CATEGORY_LABELS[cat]}</div>
         <div class="hw-grid">
-          ${items.map(hw => renderHwCard(hw, activeRow, userVramOverrides, contextLength)).join('')}
+          ${items.map(hw => renderHwCard(
+            hw, activeRow, userVramOverrides, gpuMultiplier, userBandwidth,
+            allRows, modelInfo.parameterCount, applePresetIdx
+          )).join('')}
         </div>
       </div>`;
   }
@@ -238,9 +267,38 @@ export function renderHardwareGrid(container, modelInfo, activeRow, userVramOver
   container.innerHTML = html;
 }
 
-function renderHwCard(hw, activeRow, userVramOverrides, contextLength) {
-  const userGb = userVramOverrides[hw.id] ?? hw.defaultGb ?? null;
-  const availGb = effectiveVram(hw, userGb);
+function buildAppleSelect(applePresetIdx) {
+  const groups = [...new Set(APPLE_PRESETS.map(p => p.group))];
+  let html = `<select class="hw-card__select" id="hw-select-apple" data-hw="apple">`;
+  for (const g of groups) {
+    html += `<optgroup label="${g} family">`;
+    APPLE_PRESETS.forEach((p, i) => {
+      if (p.group !== g) return;
+      html += `<option value="${i}"${i === applePresetIdx ? ' selected' : ''}>${p.label}</option>`;
+    });
+    html += `</optgroup>`;
+  }
+  html += `</select>`;
+  return html;
+}
+
+function renderHwCard(hw, activeRow, userVramOverrides, gpuMult, userBandwidth, allRows, paramCount, applePresetIdx) {
+  // Resolve VRAM and bandwidth for this card
+  let availGb, bandwidthGBs;
+
+  if (hw.id === 'apple') {
+    const preset = APPLE_PRESETS[applePresetIdx] || APPLE_PRESETS[0];
+    availGb = Math.max(1, preset.ram - 4);
+    bandwidthGBs = userBandwidth['apple'] ?? preset.bandwidth;
+  } else if (hw.userInput) {
+    const userGb = userVramOverrides[hw.id] ?? hw.defaultGb ?? 32;
+    availGb = effectiveVram(hw, userGb);
+    bandwidthGBs = null; // CPU: too variable to estimate
+  } else {
+    availGb = hw.vramGb * gpuMult;
+    bandwidthGBs = hw.bandwidthGBs * gpuMult;
+  }
+
   const ratio = scoreCompatibility(activeRow.totalVram, availGb);
   const cls = compatClass(ratio);
   const label = compatLabel(ratio);
@@ -248,29 +306,58 @@ function renderHwCard(hw, activeRow, userVramOverrides, contextLength) {
   const usedGb = (activeRow.totalVram / 1e9).toFixed(1);
   const kvGb = (activeRow.kvBytes / 1e9).toFixed(2);
 
-  const inputRow = hw.userInput ? `
-    <div class="hw-card__input-row">
-      <label for="hw-input-${hw.id}">Available RAM:</label>
-      <input
-        id="hw-input-${hw.id}"
-        class="hw-card__input"
-        type="number"
-        min="1"
-        max="2048"
-        value="${userGb ?? hw.defaultGb}"
-        data-hw="${hw.id}"
-      >
-      <span style="font-size:11px;color:var(--text-muted)">GB</span>
-    </div>
-    ${hw.id === 'apple' ? `<p style="font-size:11px;color:var(--text-muted);margin-bottom:6px">Effective usable: ${availGb} GB (total - 4GB OS)</p>` : ''}
-  ` : '';
+  // TPS estimate
+  const tps = calcTokensPerSecond(paramCount, activeRow.bpw, bandwidthGBs);
+  const tpsHtml = tps
+    ? `<span class="hw-card__tps" title="Estimated single-sequence throughput (±50%)">~${formatTps(tps)}</span>`
+    : '';
+
+  // Best-fit quant for this hardware
+  const bestKey = getBestQuantKey(allRows, availGb);
+  const bestLabel = bestKey || 'None';
+  const isCurrent = bestKey === activeRow.key;
+  const bestHtml = `
+    <div class="hw-card__best">
+      Best fit: <span class="hw-card__best-quant${isCurrent ? ' hw-card__best-quant--match' : ''}">${bestLabel}</span>
+    </div>`;
+
+  // Apple dropdown or CPU number input
+  let inputRow = '';
+  if (hw.id === 'apple') {
+    inputRow = `
+      <div class="hw-card__input-row">
+        ${buildAppleSelect(applePresetIdx)}
+      </div>`;
+  } else if (hw.userInput) {
+    const userGb = userVramOverrides[hw.id] ?? hw.defaultGb ?? 32;
+    inputRow = `
+      <div class="hw-card__input-row">
+        <label for="hw-input-${hw.id}">RAM:</label>
+        <input
+          id="hw-input-${hw.id}"
+          class="hw-card__input"
+          type="number" min="1" max="2048"
+          value="${userGb}"
+          data-hw="${hw.id}"
+        >
+        <span style="font-size:11px;color:var(--text-muted)">GB</span>
+      </div>`;
+  }
+
+  const vramLabel = hw.id === 'apple'
+    ? `${availGb} GB usable`
+    : hw.userInput
+      ? `${availGb} GB usable`
+      : gpuMult > 1
+        ? `${availGb} GB VRAM (×${gpuMult})`
+        : `${availGb} GB VRAM`;
 
   return `
     <div class="hw-card hw-card--${cls}">
       <div class="hw-card__header">
         <div>
           <div class="hw-card__name">${hw.name}</div>
-          <div class="hw-card__vram-label">${hw.userInput ? `${availGb} GB usable` : `${availGb} GB VRAM`}</div>
+          <div class="hw-card__vram-label">${vramLabel}</div>
         </div>
         <div class="hw-card__status hw-card__status--${cls}">${label}</div>
       </div>
@@ -280,7 +367,11 @@ function renderHwCard(hw, activeRow, userVramOverrides, contextLength) {
       </div>
       <div class="hw-card__detail">
         ${usedGb} GB needed &bull; ${pct}% used
-        ${activeRow.kvBytes > 0 ? `&bull; ${kvGb} GB KV cache` : ''}
+        ${activeRow.kvBytes > 0 ? `&bull; ${kvGb} GB KV` : ''}
+      </div>
+      <div class="hw-card__footer">
+        ${bestHtml}
+        ${tpsHtml}
       </div>
     </div>`;
 }
@@ -358,15 +449,14 @@ export { sliderToContext };
 
 export function renderError(container, err) {
   const messages = {
-    NOT_FOUND: `Model not found. Check the model ID and try again, or <a href="https://huggingface.co/models" target="_blank" rel="noopener">search on HuggingFace</a>.`,
+    NOT_FOUND:    `Model not found. Check the model ID and try again, or <a href="https://huggingface.co/models" target="_blank" rel="noopener">search on HuggingFace</a>.`,
     RATE_LIMITED: `HuggingFace is rate limiting requests. Wait a moment and try again, or add a HF token to increase limits.`,
-    NETWORK_ERROR: `Network error. Check your connection and try again.`,
+    NETWORK_ERROR:`Network error. Check your connection and try again.`,
     SERVER_ERROR: `HuggingFace returned an error. Try again in a moment.`,
-    INVALID_TOKEN: `Token rejected. Check that your token has read access, or <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">manage your tokens</a>.`,
+    INVALID_TOKEN:`Token rejected. Check that your token has read access, or <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">manage your tokens</a>.`,
   };
 
   const msg = messages[err.type] || `An unexpected error occurred (${err.type || 'unknown'}).`;
-
   container.innerHTML = `<div class="alert alert--error">${msg}</div>`;
 }
 
@@ -434,7 +524,7 @@ export function renderTokenBar(container, onClear) {
   document.getElementById('clear-token-btn').addEventListener('click', onClear);
 }
 
-// ---- Loading state (step 1 area) ----
+// ---- Loading state ----
 
 export function showLoading(text) {
   document.getElementById('step1-loading').style.display = 'block';

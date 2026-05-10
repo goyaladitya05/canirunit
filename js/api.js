@@ -57,10 +57,22 @@ export async function fetchModelData(modelId) {
       // unparseable config -- treat as missing
     }
   } else if (configRes.status === 401 || configRes.status === 403) {
-    // models API succeeded but config is separately gated (unusual)
     throw classifyError(configRes.status, hadToken);
   }
-  // 404 on config is fine -- hasConfig will be false
 
   return { apiData, configData };
+}
+
+export async function fetchTrendingModels() {
+  try {
+    const res = await fetch(
+      'https://huggingface.co/api/models?sort=downloads&direction=-1&limit=8&pipeline_tag=text-generation&full=false'
+    );
+    if (!res.ok) return [];
+    const data = await res.json();
+    if (!Array.isArray(data)) return [];
+    return data.map(m => m.id || m.modelId).filter(Boolean);
+  } catch {
+    return [];
+  }
 }
