@@ -224,6 +224,12 @@
   border-color: rgba(219, 97, 162, 0.3);
 }
 
+.badge--teal {
+  background: rgba(45, 212, 191, 0.1);
+  color: #2dd4bf;
+  border-color: rgba(45, 212, 191, 0.3);
+}
+
 /* ---- Quant table ---- */
 .quant-table-wrap {
   background: var(--bg-surface);

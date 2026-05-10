@@ -21,28 +21,45 @@ function extractContextLength(config) {
   );
 }
 
-// Returns: 'moe' | 'vlm' | 'slm' | 'llm' | 'embedding' | 'diffusion' | 'unknown'
+// Primary model type
 function detectModelType(parameterCount, architecture, pipeline, tags, configData) {
   const arch = (architecture || '').toLowerCase();
   const pipe = (pipeline || '').toLowerCase();
   const tagSet = new Set((tags || []).map(t => t.toLowerCase()));
 
-  // MoE: architecture name or explicit expert count in config
   const numExperts = configData?.num_experts || configData?.num_local_experts
     || configData?.moe_num_experts || 0;
   if (arch.includes('moe') || arch.includes('mixtral') || numExperts > 1) {
     return 'moe';
   }
 
-  // Diffusion models
   if (pipe === 'text-to-image' || pipe === 'image-to-image' ||
       arch.includes('diffusion') || arch.includes('unet')) {
     return 'diffusion';
   }
 
-  // Vision-language models
+  // Audio models
+  const audioPipes = ['automatic-speech-recognition', 'text-to-speech',
+                      'audio-classification', 'audio-to-audio', 'voice-activity-detection'];
+  const audioArchs = ['whisper', 'wav2vec', 'hubert', 'wavlm', 'musicgen',
+                      'encodec', 'speecht5', 'seamless', 'bark'];
+  if (audioPipes.includes(pipe) || audioArchs.some(a => arch.includes(a)) ||
+      tagSet.has('audio') || tagSet.has('speech')) {
+    return 'audio';
+  }
+
+  // Encoder-only (BERT-family)
+  const encoderArchs = ['bert', 'roberta', 'deberta', 'albert', 'electra',
+                        'distilbert', 'xlm', 'xlnet', 'camembert', 'ernie'];
+  if (encoderArchs.some(a => arch.startsWith(a)) ||
+      pipe === 'fill-mask' || pipe === 'token-classification') {
+    return 'encoder';
+  }
+
+  // Vision-language
   const visionArch = ['vision', 'vl', 'llava', 'idefics', 'blip', 'clip',
-                      'flamingo', 'cogvlm', 'internvl', 'qwen2_vl', 'paligemma'];
+                      'flamingo', 'cogvlm', 'internvl', 'qwen2_vl', 'paligemma',
+                      'molmo', 'pixtral'];
   const visionPipe = ['image-text-to-text', 'visual-question-answering',
                       'image-classification', 'zero-shot-image-classification'];
   if (visionPipe.includes(pipe) || visionArch.some(v => arch.includes(v)) ||
@@ -50,18 +67,17 @@ function detectModelType(parameterCount, architecture, pipeline, tags, configDat
     return 'vlm';
   }
 
-  // Embedding / retrieval models
+  // Embedding / retrieval
   if (pipe === 'feature-extraction' || pipe === 'sentence-similarity' ||
       tagSet.has('sentence-transformers') || tagSet.has('mteb')) {
     return 'embedding';
   }
 
-  // SLM: language model under 4B parameters
+  // SLM: language model under 4B
   if (parameterCount !== null && parameterCount < 4) {
     return 'slm';
   }
 
-  // Default: language model
   if (pipe === 'text-generation' || pipe === 'text2text-generation' ||
       arch || parameterCount !== null) {
     return 'llm';
@@ -70,81 +86,74 @@ function detectModelType(parameterCount, architecture, pipeline, tags, configDat
   return 'unknown';
 }
 
-// Returns a recognisable series name, e.g. "Qwen3", "Llama 3.3", "DeepSeek-V3"
+// Secondary variant descriptors -- may return multiple
+function detectVariants(modelId, pipeline, tags) {
+  const tagSet = new Set((tags || []).map(t => t.toLowerCase()));
+  const variants = [];
+
+  // Reasoning / thinking models
+  // Match "-R1", "/R1", "QwQ", "thinking", "reasoner" as whole segments
+  if (/(?:^|[-\/_.])R1(?:$|[-_.])/i.test(modelId) ||
+      /\b(QwQ|thinking|reasoner)\b/i.test(modelId) ||
+      tagSet.has('reasoning') || tagSet.has('thinking')) {
+    variants.push('reasoning');
+  }
+
+  // Code-focused models
+  if (/\b(coder|codestral|starcoder|deepseek.coder|wizard.?coder)\b/i.test(modelId) ||
+      /-code(?:-|$)/i.test(modelId) ||
+      tagSet.has('code') || tagSet.has('coding')) {
+    variants.push('code');
+  }
+
+  // Instruction / chat tuned
+  // "-instruct", "-chat", "-it" (Gemma style), "-dpo", "-sft"
+  if (/-instruct(?:-|$)/i.test(modelId) ||
+      /-chat(?:-|$)/i.test(modelId) ||
+      /-it(?:-|$)/i.test(modelId) ||
+      /[-_](dpo|sft|rlhf)(?:-|$)/i.test(modelId) ||
+      pipeline === 'conversational') {
+    variants.push('instruct');
+  }
+
+  return variants;
+}
+
 function detectSeriesName(modelId) {
-  // Search across the full model ID string (org + name)
-  const str = modelId.replace(/[-_]/g, ' ');
-
   const patterns = [
-    // Qwen: Qwen2, Qwen2.5, Qwen3, QwQ, Qwen3.6
-    [/Qwen(\d+(?:\.\d+)?)/i,            m => `Qwen${m[1]}`],
-    [/QwQ/i,                             ()  => 'QwQ'],
-
-    // Llama: Llama-3, Llama-3.1, Llama-3.3
-    [/Llama[ -](\d+(?:\.\d+)?)/i,        m => `Llama ${m[1]}`],
-
-    // DeepSeek: R1, V2, V2.5, V3, Coder
+    [/Qwen(\d+(?:\.\d+)?)/i,                m => `Qwen${m[1]}`],
+    [/QwQ/i,                                  ()  => 'QwQ'],
+    [/Llama[ -](\d+(?:\.\d+)?)/i,            m => `Llama ${m[1]}`],
     [/DeepSeek[ -]?([RrVvCc]\d*(?:\.\d+)?(?:-\w+)?)/i,
-                                         m => `DeepSeek-${m[1].toUpperCase()}`],
-    [/DeepSeek/i,                        ()  => 'DeepSeek'],
-
-    // Mixtral must come before Mistral
-    [/Mixtral/i,                         ()  => 'Mixtral'],
-
-    // Mistral: only named variants get suffix; bare Mistral-7B just shows "Mistral"
-    [/Mistral[ -]?(Large|Small|Nemo)/i,  m => `Mistral ${m[1]}`],
-    [/Mistral/i,                         ()  => 'Mistral'],
-
-    // Gemma: gemma-2, gemma-3
-    [/Gemma[ -](\d+(?:\.\d+)?)/i,        m => `Gemma ${m[1]}`],
-
-    // Phi: phi-2, phi-3, phi-3.5, phi-4
-    [/Phi[ -]?(\d+(?:\.\d+)?)/i,         m => `Phi-${m[1]}`],
-
-    // Falcon
-    [/Falcon[ -]?(\d+)/i,                m => `Falcon ${m[1]}`],
-    [/Falcon/i,                           ()  => 'Falcon'],
-
-    // Command-R
-    [/Command[ -]?R/i,                   ()  => 'Command-R'],
-
-    // StarCoder
-    [/StarCoder ?(\d+)?/i,               m => m[1] ? `StarCoder${m[1]}` : 'StarCoder'],
-
-    // CodeLlama
-    [/CodeLlama/i,                        ()  => 'CodeLlama'],
-
-    // Yi: Yi-34B, Yi-1.5-34B
-    [/\bYi[ -]?(\d+(?:\.\d+)?)/i,        m => `Yi ${m[1]}`],
-    [/\bYi\b/i,                           ()  => 'Yi'],
-
-    // Bloom
-    [/bloom/i,                            ()  => 'BLOOM'],
-
-    // OPT
-    [/\bOPT\b/i,                          ()  => 'OPT'],
-
-    // Pythia
-    [/Pythia/i,                           ()  => 'Pythia'],
-
-    // GPT-2, GPT-NeoX, GPT-J
-    [/GPT[ -]?NeoX/i,                    ()  => 'GPT-NeoX'],
-    [/GPT[ -]?J/i,                       ()  => 'GPT-J'],
-    [/GPT[ -]?2/i,                       ()  => 'GPT-2'],
-
-    // Internlm
-    [/InternLM ?(\d+(?:\.\d+)?)/i,       m => `InternLM ${m[1]}`],
-    [/InternLM/i,                         ()  => 'InternLM'],
-
-    // Baichuan
-    [/Baichuan ?(\d+)/i,                 m => `Baichuan${m[1]}`],
-    [/Baichuan/i,                         ()  => 'Baichuan'],
-
-    // FLUX (diffusion)
-    [/FLUX/i,                             ()  => 'FLUX'],
-
-    // Stable Diffusion
-    [/Stable[ -]?Diffusion/i,            ()  => 'Stable Diffusion'],
+                                              m => `DeepSeek-${m[1].toUpperCase()}`],
+    [/DeepSeek/i,                             ()  => 'DeepSeek'],
+    [/Mixtral/i,                              ()  => 'Mixtral'],
+    [/Mistral[ -]?(Large|Small|Nemo)/i,       m => `Mistral ${m[1]}`],
+    [/Mistral/i,                              ()  => 'Mistral'],
+    [/Gemma[ -](\d+(?:\.\d+)?)/i,            m => `Gemma ${m[1]}`],
+    [/Phi[ -]?(\d+(?:\.\d+)?)/i,             m => `Phi-${m[1]}`],
+    [/Falcon[ -]?(\d+)/i,                     m => `Falcon ${m[1]}`],
+    [/Falcon/i,                               ()  => 'Falcon'],
+    [/Command[ -]?R/i,                        ()  => 'Command-R'],
+    [/StarCoder ?(\d+)?/i,                    m => m[1] ? `StarCoder${m[1]}` : 'StarCoder'],
+    [/CodeLlama/i,                            ()  => 'CodeLlama'],
+    [/\bYi[ -](\d+(?:\.\d+)?)/i,             m => `Yi ${m[1]}`],
+    [/\bYi\b/i,                               ()  => 'Yi'],
+    [/InternLM ?(\d+(?:\.\d+)?)/i,           m => `InternLM ${m[1]}`],
+    [/InternLM/i,                             ()  => 'InternLM'],
+    [/Baichuan ?(\d+)/i,                      m => `Baichuan${m[1]}`],
+    [/OLMo ?(\d+(?:\.\d+)?)/i,               m => `OLMo ${m[1]}`],
+    [/Jamba/i,                                ()  => 'Jamba'],
+    [/Codestral/i,                            ()  => 'Codestral'],
+    [/bloom/i,                                ()  => 'BLOOM'],
+    [/\bOPT\b/i,                              ()  => 'OPT'],
+    [/Pythia/i,                               ()  => 'Pythia'],
+    [/GPT[ -]?NeoX/i,                         ()  => 'GPT-NeoX'],
+    [/GPT[ -]?J/i,                            ()  => 'GPT-J'],
+    [/GPT[ -]?2/i,                            ()  => 'GPT-2'],
+    [/Whisper/i,                              ()  => 'Whisper'],
+    [/FLUX/i,                                 ()  => 'FLUX'],
+    [/Stable[ -]?Diffusion/i,                ()  => 'Stable Diffusion'],
   ];
 
   for (const [re, fmt] of patterns) {
@@ -183,7 +192,6 @@ export function parseModelInfo(modelId, apiData, configData) {
     vocabSize = configData.vocab_size || null;
     contextLength = extractContextLength(configData);
 
-    // Some MoE / vision configs nest attention fields under text_config
     if (!hiddenSize && configData.text_config) {
       const tc = configData.text_config;
       hiddenSize = tc.hidden_size || null;
@@ -193,7 +201,7 @@ export function parseModelInfo(modelId, apiData, configData) {
     }
   }
 
-  if (contextLength > 2097152) contextLength = 131072;
+  if (contextLength > 2097152) contextLength = 1048576;
 
   const pipeline = apiData.pipeline_tag || null;
   const tags = apiData.tags || [];
@@ -215,6 +223,7 @@ export function parseModelInfo(modelId, apiData, configData) {
     pipeline,
     lastModified: apiData.lastModified || null,
     modelType: detectModelType(parameterCount, architecture, pipeline, tags, configData),
+    variants: detectVariants(modelId, pipeline, tags),
     seriesName: detectSeriesName(modelId),
   };
 }

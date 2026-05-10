@@ -16,47 +16,60 @@ function formatParams(billions) {
   return billions.toFixed(2) + 'B parameters';
 }
 
+const CTX_MIN = 512;
+const CTX_MAX = 1048576; // 1M
+
 function formatContext(tokens) {
-  if (tokens >= 131072) return '128K';
-  if (tokens >= 65536) return '64K';
-  if (tokens >= 32768) return '32K';
-  if (tokens >= 16384) return '16K';
-  if (tokens >= 8192) return '8K';
-  if (tokens >= 4096) return '4K';
-  if (tokens >= 2048) return '2K';
-  if (tokens >= 1024) return '1K';
+  if (tokens >= 1048576) return '1M';
+  if (tokens >= 524288)  return '512K';
+  if (tokens >= 262144)  return '256K';
+  if (tokens >= 131072)  return '128K';
+  if (tokens >= 65536)   return '64K';
+  if (tokens >= 32768)   return '32K';
+  if (tokens >= 16384)   return '16K';
+  if (tokens >= 8192)    return '8K';
+  if (tokens >= 4096)    return '4K';
+  if (tokens >= 2048)    return '2K';
+  if (tokens >= 1024)    return '1K';
   return tokens.toLocaleString();
 }
 
 function sliderToContext(value) {
-  const minLog = Math.log2(512);
-  const maxLog = Math.log2(131072);
+  const minLog = Math.log2(CTX_MIN);
+  const maxLog = Math.log2(CTX_MAX);
   const raw = Math.pow(2, minLog + (value / 100) * (maxLog - minLog));
-  // Snap to nearest power of 2
   return Math.pow(2, Math.round(Math.log2(raw)));
 }
 
 function contextToSlider(tokens) {
-  const minLog = Math.log2(512);
-  const maxLog = Math.log2(131072);
-  return ((Math.log2(tokens) - minLog) / (maxLog - minLog)) * 100;
+  const minLog = Math.log2(CTX_MIN);
+  const maxLog = Math.log2(CTX_MAX);
+  return Math.max(0, Math.min(100, ((Math.log2(tokens) - minLog) / (maxLog - minLog)) * 100));
 }
 
 // ---- Step 2: Model Summary ----
 
 const MODEL_TYPE_META = {
-  llm:       { label: 'LLM',       cls: 'badge--blue' },
-  slm:       { label: 'SLM',       cls: 'badge--green' },
-  moe:       { label: 'MoE',       cls: 'badge--orange' },
-  vlm:       { label: 'VLM',       cls: 'badge--purple' },
-  embedding: { label: 'Embedding', cls: 'badge--neutral' },
-  diffusion: { label: 'Diffusion', cls: 'badge--pink' },
-  unknown:   { label: null,        cls: '' },
+  llm:       { label: 'LLM',          cls: 'badge--blue' },
+  slm:       { label: 'SLM',          cls: 'badge--green' },
+  moe:       { label: 'MoE',          cls: 'badge--orange' },
+  vlm:       { label: 'VLM',          cls: 'badge--purple' },
+  audio:     { label: 'Audio',        cls: 'badge--teal' },
+  encoder:   { label: 'Encoder-only', cls: 'badge--neutral' },
+  embedding: { label: 'Embedding',    cls: 'badge--neutral' },
+  diffusion: { label: 'Diffusion',    cls: 'badge--pink' },
+  unknown:   { label: null,           cls: '' },
+};
+
+const VARIANT_META = {
+  reasoning: 'Reasoning',
+  code:      'Code',
+  instruct:  'Instruct',
 };
 
 export function renderModelSummary(container, modelInfo) {
   const { modelId, parameterCount, contextLength,
-          downloads, likes, hasConfig, modelType, seriesName } = modelInfo;
+          downloads, likes, hasConfig, modelType, seriesName, variants } = modelInfo;
 
   const hfUrl = `https://huggingface.co/${modelId}`;
   const typeMeta = MODEL_TYPE_META[modelType] || MODEL_TYPE_META.unknown;
@@ -65,6 +78,9 @@ export function renderModelSummary(container, modelInfo) {
     ? `<span class="badge ${typeMeta.cls}">${typeMeta.label}</span>` : '';
   const seriesBadge = seriesName
     ? `<span class="badge badge--neutral">${seriesName}</span>` : '';
+  const variantBadges = (variants || [])
+    .map(v => VARIANT_META[v] ? `<span class="badge badge--neutral">${VARIANT_META[v]}</span>` : '')
+    .join('');
   const noConfigBadge = !hasConfig
     ? '<span class="badge badge--neutral">No config.json</span>' : '';
 
@@ -76,7 +92,7 @@ export function renderModelSummary(container, modelInfo) {
             <a href="${hfUrl}" target="_blank" rel="noopener">${modelId}</a>
           </div>
           <div class="model-card__tags">
-            ${typeBadge}${seriesBadge}${noConfigBadge}
+            ${typeBadge}${seriesBadge}${variantBadges}${noConfigBadge}
           </div>
         </div>
         <a href="${hfUrl}" class="btn btn--ghost btn--sm" target="_blank" rel="noopener">View on HuggingFace &rarr;</a>
@@ -277,7 +293,7 @@ export function renderContextSlider(container, modelInfo, activeRow, contextLeng
     return;
   }
 
-  const sliderVal = contextToSlider(Math.min(contextLength, modelInfo.contextLength)).toFixed(0);
+  const sliderVal = contextToSlider(Math.min(contextLength, Math.min(modelInfo.contextLength, CTX_MAX))).toFixed(0);
   const kvGb = (activeRow.kvBytes / 1e9).toFixed(3);
   const totalGb = (activeRow.totalVram / 1e9).toFixed(2);
 
@@ -302,10 +318,10 @@ export function renderContextSlider(container, modelInfo, activeRow, contextLeng
         >
         <div class="slider-ticks">
           <span>512</span>
-          <span>2K</span>
           <span>8K</span>
-          <span>32K</span>
-          <span>128K</span>
+          <span>64K</span>
+          <span>256K</span>
+          <span>1M</span>
         </div>
         <div class="kv-stats">
           <div class="kv-stat">

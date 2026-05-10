@@ -241,6 +241,9 @@ function updateQuantTableKV(modelInfo, contextLength) {
 }
 
 function formatContextLabel(tokens) {
+  if (tokens >= 1048576) return '1M';
+  if (tokens >= 524288) return '512K';
+  if (tokens >= 262144) return '256K';
   if (tokens >= 131072) return '128K';
   if (tokens >= 65536) return '64K';
   if (tokens >= 32768) return '32K';
