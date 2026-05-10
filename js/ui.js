@@ -1,0 +1,415 @@
+import { QUANTIZATIONS, formatBytes } from './calculator.js';
+import { HARDWARE, CATEGORY_LABELS, compatClass, compatLabel, effectiveVram, scoreCompatibility } from './hardware.js';
+
+// ---- Utilities ----
+
+function formatNumber(n) {
+  if (n === null || n === undefined) return 'Unknown';
+  if (n >= 1e9) return (n / 1e9).toFixed(1) + 'B';
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+  return n.toString();
+}
+
+function formatParams(billions) {
+  if (!billions) return 'Unknown';
+  return billions.toFixed(2) + 'B parameters';
+}
+
+function formatContext(tokens) {
+  if (tokens >= 131072) return '128K';
+  if (tokens >= 65536) return '64K';
+  if (tokens >= 32768) return '32K';
+  if (tokens >= 16384) return '16K';
+  if (tokens >= 8192) return '8K';
+  if (tokens >= 4096) return '4K';
+  if (tokens >= 2048) return '2K';
+  return tokens.toLocaleString();
+}
+
+function sliderToContext(value) {
+  const minLog = Math.log2(512);
+  const maxLog = Math.log2(131072);
+  const raw = Math.pow(2, minLog + (value / 100) * (maxLog - minLog));
+  // Snap to nearest power of 2
+  return Math.pow(2, Math.round(Math.log2(raw)));
+}
+
+function contextToSlider(tokens) {
+  const minLog = Math.log2(512);
+  const maxLog = Math.log2(131072);
+  return ((Math.log2(tokens) - minLog) / (maxLog - minLog)) * 100;
+}
+
+// ---- Step 2: Model Summary ----
+
+export function renderModelSummary(container, modelInfo) {
+  const { modelId, parameterCount, architecture, pipeline, contextLength,
+          downloads, likes, hasConfig } = modelInfo;
+
+  const archLabel = architecture
+    ? architecture.replace(/_/g, ' ')
+    : (pipeline || 'Unknown');
+
+  const hfUrl = `https://huggingface.co/${modelId}`;
+
+  container.innerHTML = `
+    <div class="model-card step--entering">
+      <div class="model-card__name">
+        <a href="${hfUrl}" target="_blank" rel="noopener">${modelId}</a>
+      </div>
+      <div style="margin-top:4px">
+        <span class="badge badge--blue">${archLabel}</span>
+        ${!hasConfig ? '<span class="badge badge--neutral" style="margin-left:4px">No config.json</span>' : ''}
+      </div>
+      <div class="model-card__meta">
+        <div class="model-card__stat">
+          <span class="model-card__stat-label">Parameters</span>
+          <span class="model-card__stat-value">${formatParams(parameterCount)}</span>
+        </div>
+        ${hasConfig ? `
+        <div class="model-card__stat">
+          <span class="model-card__stat-label">Max context</span>
+          <span class="model-card__stat-value">${formatContext(contextLength)}</span>
+        </div>` : ''}
+        <div class="model-card__stat">
+          <span class="model-card__stat-label">Downloads</span>
+          <span class="model-card__stat-value">${formatNumber(downloads)}</span>
+        </div>
+        <div class="model-card__stat">
+          <span class="model-card__stat-label">Likes</span>
+          <span class="model-card__stat-value">${formatNumber(likes)}</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// ---- Step 3: Quant Table ----
+
+export function renderQuantTable(container, modelInfo, rows, activeQuantKey) {
+  const { parameterCount, hasConfig } = modelInfo;
+
+  if (!parameterCount) {
+    container.innerHTML = `
+      <div class="alert alert--warning">
+        Could not determine parameter count for this model. Storage estimates are unavailable.
+      </div>`;
+    return;
+  }
+
+  const kvNote = hasConfig
+    ? ''
+    : '<span class="note">KV cache unavailable (no config.json)</span>';
+
+  const groupedRows = renderQuantRows(rows, activeQuantKey, hasConfig);
+
+  container.innerHTML = `
+    <div class="section step--entering">
+      <div class="section-header">
+        <span class="section-title">Quantization formats</span>
+        ${kvNote}
+      </div>
+      <p class="quant-hint">Click a row to select it and see hardware compatibility below.</p>
+      <div class="quant-table-wrap">
+        <table class="quant-table">
+          <thead>
+            <tr>
+              <th>Format</th>
+              <th>Bits/weight</th>
+              <th>Model size</th>
+              <th>VRAM (+20%)</th>
+              ${hasConfig ? '<th>KV cache</th><th>Total VRAM</th>' : ''}
+            </tr>
+          </thead>
+          <tbody id="quant-tbody">
+            ${groupedRows}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderQuantRows(rows, activeQuantKey, hasConfig) {
+  let html = '';
+  let lastFamily = null;
+
+  rows.forEach(row => {
+    if (row.family !== lastFamily) {
+      const label = row.family === 'gguf' ? 'GGUF formats' : 'Standard formats';
+      const colspan = hasConfig ? 6 : 4;
+      html += `<tr class="group-header"><td colspan="${colspan}">${label}</td></tr>`;
+      lastFamily = row.family;
+    }
+
+    const selected = row.key === activeQuantKey ? ' selected' : '';
+    html += `
+      <tr class="quant-row${selected}" data-quant="${row.key}">
+        <td>${row.label}</td>
+        <td>${row.bpw.toFixed(2)}</td>
+        <td>${formatBytes(row.storageBytes)}</td>
+        <td>${formatBytes(row.vramBytes)}</td>
+        ${hasConfig ? `<td>${row.kvBytes > 0 ? formatBytes(row.kvBytes) : '-'}</td><td>${formatBytes(row.totalVram)}</td>` : ''}
+      </tr>`;
+  });
+
+  return html;
+}
+
+// Partial re-render: just update row selection classes and KV cache cells
+export function updateQuantTableSelection(activeQuantKey) {
+  document.querySelectorAll('.quant-row').forEach(row => {
+    if (row.dataset.quant === activeQuantKey) {
+      row.classList.add('selected');
+    } else {
+      row.classList.remove('selected');
+    }
+  });
+}
+
+// ---- Step 4: Hardware Grid ----
+
+export function renderHardwareGrid(container, modelInfo, activeRow, userVramOverrides, contextLength) {
+  if (!activeRow) {
+    container.innerHTML = '';
+    return;
+  }
+
+  const groups = {};
+  HARDWARE.forEach(hw => {
+    if (!groups[hw.category]) groups[hw.category] = [];
+    groups[hw.category].push(hw);
+  });
+
+  let html = `
+    <div class="section step--entering">
+      <div class="section-header">
+        <span class="section-title">Hardware compatibility</span>
+        <span class="note">Using ${activeRow.label} quantization</span>
+      </div>
+  `;
+
+  for (const [cat, items] of Object.entries(groups)) {
+    html += `
+      <div class="hw-group">
+        <div class="hw-group-title">${CATEGORY_LABELS[cat]}</div>
+        <div class="hw-grid">
+          ${items.map(hw => renderHwCard(hw, activeRow, userVramOverrides, contextLength)).join('')}
+        </div>
+      </div>`;
+  }
+
+  html += '</div>';
+  container.innerHTML = html;
+}
+
+function renderHwCard(hw, activeRow, userVramOverrides, contextLength) {
+  const userGb = userVramOverrides[hw.id] ?? hw.defaultGb ?? null;
+  const availGb = effectiveVram(hw, userGb);
+  const ratio = scoreCompatibility(activeRow.totalVram, availGb);
+  const cls = compatClass(ratio);
+  const label = compatLabel(ratio);
+  const pct = Math.min(ratio * 100, 100).toFixed(0);
+  const usedGb = (activeRow.totalVram / 1e9).toFixed(1);
+  const kvGb = (activeRow.kvBytes / 1e9).toFixed(2);
+
+  const inputRow = hw.userInput ? `
+    <div class="hw-card__input-row">
+      <label for="hw-input-${hw.id}">Available RAM:</label>
+      <input
+        id="hw-input-${hw.id}"
+        class="hw-card__input"
+        type="number"
+        min="1"
+        max="2048"
+        value="${userGb ?? hw.defaultGb}"
+        data-hw="${hw.id}"
+      >
+      <span style="font-size:11px;color:var(--text-muted)">GB</span>
+    </div>
+    ${hw.id === 'apple' ? `<p style="font-size:11px;color:var(--text-muted);margin-bottom:6px">Effective usable: ${availGb} GB (total - 4GB OS)</p>` : ''}
+  ` : '';
+
+  return `
+    <div class="hw-card hw-card--${cls}">
+      <div class="hw-card__header">
+        <div>
+          <div class="hw-card__name">${hw.name}</div>
+          <div class="hw-card__vram-label">${hw.userInput ? `${availGb} GB usable` : `${availGb} GB VRAM`}</div>
+        </div>
+        <div class="hw-card__status hw-card__status--${cls}">${label}</div>
+      </div>
+      ${inputRow}
+      <div class="hw-card__bar-wrap">
+        <div class="hw-card__bar hw-card__bar--${cls}" style="width:${pct}%"></div>
+      </div>
+      <div class="hw-card__detail">
+        ${usedGb} GB needed &bull; ${pct}% used
+        ${activeRow.kvBytes > 0 ? `&bull; ${kvGb} GB KV cache` : ''}
+      </div>
+    </div>`;
+}
+
+// ---- Step 5: Context Slider ----
+
+export function renderContextSlider(container, modelInfo, activeRow, contextLength) {
+  if (!modelInfo.hasConfig || !activeRow) {
+    container.innerHTML = '';
+    return;
+  }
+
+  const sliderVal = contextToSlider(Math.min(contextLength, modelInfo.contextLength)).toFixed(0);
+  const kvGb = (activeRow.kvBytes / 1e9).toFixed(3);
+  const totalGb = (activeRow.totalVram / 1e9).toFixed(2);
+
+  container.innerHTML = `
+    <div class="section step--entering">
+      <div class="section-header">
+        <span class="section-title">Context length</span>
+      </div>
+      <div class="slider-section">
+        <div class="slider-header">
+          <span class="slider-label">Context window</span>
+          <span class="slider-value" id="ctx-display">${formatContext(contextLength)} tokens</span>
+        </div>
+        <input
+          type="range"
+          class="slider-input"
+          id="ctx-slider"
+          min="0"
+          max="100"
+          value="${sliderVal}"
+          step="1"
+        >
+        <div class="slider-ticks">
+          <span>512</span>
+          <span>2K</span>
+          <span>8K</span>
+          <span>32K</span>
+          <span>128K</span>
+        </div>
+        <div class="kv-stats">
+          <div class="kv-stat">
+            <span class="kv-stat__label">KV cache</span>
+            <span class="kv-stat__value" id="kv-size">${kvGb} GB</span>
+            <span class="kv-stat__sub">fp16 precision</span>
+          </div>
+          <div class="kv-stat">
+            <span class="kv-stat__label">Total VRAM</span>
+            <span class="kv-stat__value" id="total-vram">${totalGb} GB</span>
+            <span class="kv-stat__sub">model + KV cache</span>
+          </div>
+          <div class="kv-stat">
+            <span class="kv-stat__label">Architecture</span>
+            <span class="kv-stat__value" style="font-size:13px;font-family:var(--font-sans)">${modelInfo.architecture || 'Unknown'}</span>
+            <span class="kv-stat__sub">${modelInfo.numLayers || '?'} layers &bull; ${modelInfo.numKVHeads || modelInfo.numHeads || '?'} KV heads</span>
+          </div>
+          <div class="kv-stat">
+            <span class="kv-stat__label">Max model context</span>
+            <span class="kv-stat__value" style="font-size:13px">${formatContext(modelInfo.contextLength)}</span>
+            <span class="kv-stat__sub">from config.json</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  return { sliderToContext };
+}
+
+export { sliderToContext };
+
+// ---- Error rendering ----
+
+export function renderError(container, err) {
+  const messages = {
+    NOT_FOUND: `Model not found. Check the model ID and try again, or <a href="https://huggingface.co/models" target="_blank" rel="noopener">search on HuggingFace</a>.`,
+    RATE_LIMITED: `HuggingFace is rate limiting requests. Wait a moment and try again, or add a HF token to increase limits.`,
+    NETWORK_ERROR: `Network error. Check your connection and try again.`,
+    SERVER_ERROR: `HuggingFace returned an error. Try again in a moment.`,
+    INVALID_TOKEN: `Token rejected. Check that your token has read access, or <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">manage your tokens</a>.`,
+  };
+
+  const msg = messages[err.type] || `An unexpected error occurred (${err.type || 'unknown'}).`;
+
+  container.innerHTML = `<div class="alert alert--error">${msg}</div>`;
+}
+
+// ---- Token overlay ----
+
+export function showTokenPrompt(message, onSubmit, onCancel) {
+  const overlay = document.getElementById('token-overlay');
+  const desc = document.getElementById('token-dialog-desc');
+  const tokenInput = document.getElementById('token-input');
+  const submitBtn = document.getElementById('token-submit-btn');
+  const cancelBtn = document.getElementById('token-cancel-btn');
+  const errorEl = document.getElementById('token-error');
+
+  if (message) desc.innerHTML = message;
+  tokenInput.value = '';
+  errorEl.style.display = 'none';
+  overlay.classList.remove('hidden');
+  setTimeout(() => tokenInput.focus(), 50);
+
+  function handleSubmit() {
+    const val = tokenInput.value.trim();
+    if (!val) {
+      errorEl.textContent = 'Please enter a token.';
+      errorEl.style.display = 'block';
+      return;
+    }
+    cleanup();
+    onSubmit(val);
+  }
+
+  function handleCancel() {
+    cleanup();
+    onCancel?.();
+  }
+
+  function cleanup() {
+    overlay.classList.add('hidden');
+    submitBtn.removeEventListener('click', handleSubmit);
+    cancelBtn.removeEventListener('click', handleCancel);
+    tokenInput.removeEventListener('keydown', handleKeydown);
+  }
+
+  function handleKeydown(e) {
+    if (e.key === 'Enter') handleSubmit();
+    if (e.key === 'Escape') handleCancel();
+  }
+
+  submitBtn.addEventListener('click', handleSubmit);
+  cancelBtn.addEventListener('click', handleCancel);
+  tokenInput.addEventListener('keydown', handleKeydown);
+}
+
+export function hideTokenPrompt() {
+  document.getElementById('token-overlay').classList.add('hidden');
+}
+
+// ---- Token status bar ----
+
+export function renderTokenBar(container, onClear) {
+  container.innerHTML = `
+    <div class="token-bar">
+      <span>HuggingFace token active</span>
+      <button class="btn btn--ghost btn--sm" id="clear-token-btn">Clear token</button>
+    </div>`;
+  document.getElementById('clear-token-btn').addEventListener('click', onClear);
+}
+
+// ---- Loading state (step 1 area) ----
+
+export function showLoading(text) {
+  document.getElementById('step1-loading').style.display = 'block';
+  document.getElementById('loading-text').textContent = text || 'Fetching model data...';
+  document.getElementById('step1-error').style.display = 'none';
+  document.getElementById('submit-btn').disabled = true;
+}
+
+export function hideLoading() {
+  document.getElementById('step1-loading').style.display = 'none';
+  document.getElementById('submit-btn').disabled = false;
+}

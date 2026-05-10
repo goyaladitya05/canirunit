@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CanIRunIt - HuggingFace Model Hardware Calculator</title>
+  <meta name="description" content="Check if your GPU can run any HuggingFace model. Instant VRAM estimates across all quantization formats.">
+  <meta property="og:title" content="CanIRunIt">
+  <meta property="og:description" content="Check if your GPU can run any HuggingFace model. VRAM estimates across all quantization formats.">
+  <meta property="og:type" content="website">
+  <link rel="stylesheet" href="css/reset.css">
+  <link rel="stylesheet" href="css/variables.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/animations.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="inner">
+    <span class="logo">CanIRunIt</span>
+    <div style="display:flex;gap:8px;align-items:center">
+      <a href="https://github.com/adityagoyal/canirunit" class="btn btn--ghost" id="github-link" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="container">
+
+    <!-- Step 1: Input -->
+    <section id="step-1" class="step step--active">
+      <div class="hero">
+        <h1 class="hero-title">Can your GPU run it?</h1>
+        <p class="hero-sub">Paste a HuggingFace model ID to see storage size, VRAM requirements, and hardware compatibility across all quantization formats.</p>
+        <form id="model-form" class="input-wrap">
+          <input
+            id="model-input"
+            class="input"
+            type="text"
+            placeholder="mistralai/Mistral-7B-v0.1"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
+          >
+          <button type="submit" class="btn btn--primary" id="submit-btn">Check</button>
+        </form>
+        <p id="input-error" class="note" style="margin-top:8px;color:var(--red);display:none"></p>
+      </div>
+      <div id="step1-loading" style="display:none">
+        <div class="loading-state container" style="justify-content:center">
+          <div class="spinner"></div>
+          <span id="loading-text">Fetching model data...</span>
+        </div>
+      </div>
+      <div id="step1-error" style="display:none;max-width:480px;margin:0 auto"></div>
+    </section>
+
+    <!-- Step 2: Model summary -->
+    <section id="step-2" class="step">
+      <div class="step-nav">
+        <button class="btn btn--ghost btn--sm" id="back-to-1">← New model</button>
+      </div>
+      <div id="step2-content"></div>
+    </section>
+
+    <!-- Step 3: Storage + VRAM table -->
+    <section id="step-3" class="step">
+      <div id="step3-content"></div>
+    </section>
+
+    <!-- Step 4: Hardware compatibility -->
+    <section id="step-4" class="step">
+      <div id="step4-content"></div>
+    </section>
+
+    <!-- Step 5: Context length slider -->
+    <section id="step-5" class="step">
+      <div id="step5-content"></div>
+    </section>
+
+  </div>
+</main>
+
+<!-- Token auth overlay -->
+<div id="token-overlay" class="token-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="token-dialog-title">
+  <div class="token-dialog">
+    <h2 class="token-dialog__title" id="token-dialog-title">Authentication required</h2>
+    <p class="token-dialog__desc" id="token-dialog-desc">
+      This model is gated or private. Enter your HuggingFace access token to continue.
+      <br><br>
+      Your token is used only for this request and is never stored.
+      <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">Get your token</a>
+    </p>
+    <input
+      id="token-input"
+      class="input input--full"
+      type="password"
+      placeholder="hf_..."
+      autocomplete="off"
+      spellcheck="false"
+    >
+    <p id="token-error" class="note" style="margin-top:8px;color:var(--red);display:none"></p>
+    <div class="token-dialog__actions">
+      <button class="btn btn--primary" id="token-submit-btn">Continue</button>
+      <button class="btn btn--secondary" id="token-cancel-btn">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
