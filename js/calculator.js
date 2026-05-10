@@ -94,11 +94,12 @@ export function calcTokensPerSecond(params_B, bpw, bandwidthGBs) {
   return Math.round((bandwidthGBs * 8 * 0.55) / (params_B * bpw));
 }
 
-// Returns the key of the highest-quality quant whose totalVram fits in availableGb.
-// rows must be ordered highest-bpw first (as produced by calcAllQuantRows).
+// Returns the key of the highest-quality standard-format quant that fits in availableGb.
+// Only considers fp32/fp16/bf16/int8/int4 — GGUF formats are excluded from recommendation
+// because standard formats are used far more commonly (PyTorch, HuggingFace, vLLM, etc).
 export function getBestQuantKey(rows, availableGb) {
   if (!rows || !availableGb) return null;
   const availBytes = availableGb * 1e9;
-  const fit = rows.find(r => r.totalVram <= availBytes);
+  const fit = rows.find(r => r.family === 'standard' && r.totalVram <= availBytes);
   return fit ? fit.key : null;
 }
