@@ -1,7 +1,7 @@
 import { fetchModelData, fetchTrendingModels, setToken, clearToken, hasToken } from './api.js';
 import { parseModelInfo } from './parser.js';
 import { calcAllQuantRows, calcKVCacheBytes, calcVRAMBytes, calcStorageBytes, getQuant, formatBytes } from './calculator.js';
-import { HARDWARE, APPLE_PRESETS, scoreCompatibility, compatClass, compatLabel, effectiveVram } from './hardware.js';
+import { HARDWARE, APPLE_PRESETS, CPU_PRESETS, scoreCompatibility, compatClass, compatLabel, effectiveVram } from './hardware.js';
 import {
   renderModelSummary, renderQuantTable, renderHardwareGrid, renderContextSlider,
   renderError, showTokenPrompt, renderTokenBar, showLoading, hideLoading,
@@ -20,6 +20,7 @@ const state = {
   userBandwidth: {},      // { hwId: bandwidthGBs } -- set for Apple presets
   gpuMultiplier: 1,       // 1 / 2 / 4 tensor-parallel GPU count
   applePresetIdx: 0,      // index into APPLE_PRESETS
+  cpuPresetIdx: 2,        // index into CPU_PRESETS (default 32 GB)
   hasToken: false,
 };
 
@@ -72,7 +73,7 @@ function reRenderHardwareGrid() {
   const allRows = getAllRows();
   renderHardwareGrid(
     step4Content, state.modelInfo, activeRow, state.userVramOverrides,
-    state.contextLength, state.gpuMultiplier, state.userBandwidth, allRows, state.applePresetIdx
+    state.contextLength, state.gpuMultiplier, state.userBandwidth, allRows, state.applePresetIdx, state.cpuPresetIdx
   );
   attachHardwareListeners();
   attachMultiGPUListeners();
@@ -154,7 +155,7 @@ function renderResults() {
   renderQuantTable(step3Content, state.modelInfo, allRows, state.activeQuantKey);
   renderHardwareGrid(
     step4Content, state.modelInfo, activeRow, state.userVramOverrides,
-    state.contextLength, state.gpuMultiplier, state.userBandwidth, allRows, state.applePresetIdx
+    state.contextLength, state.gpuMultiplier, state.userBandwidth, allRows, state.applePresetIdx, state.cpuPresetIdx
   );
   renderContextSlider(step5Content, state.modelInfo, activeRow, state.contextLength);
 
@@ -208,6 +209,18 @@ function attachHardwareListeners() {
       const preset = APPLE_PRESETS[idx];
       state.userVramOverrides['apple'] = preset.ram;
       state.userBandwidth['apple'] = preset.bandwidth;
+      reRenderHardwareGrid();
+    });
+  }
+
+  // CPU RAM preset dropdown
+  const cpuSelect = document.getElementById('hw-select-cpu');
+  if (cpuSelect) {
+    cpuSelect.addEventListener('change', () => {
+      const idx = parseInt(cpuSelect.value, 10);
+      if (isNaN(idx)) return;
+      state.cpuPresetIdx = idx;
+      state.userVramOverrides['cpu'] = CPU_PRESETS[idx].ram;
       reRenderHardwareGrid();
     });
   }

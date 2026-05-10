@@ -1,5 +1,5 @@
 import { QUANTIZATIONS, formatBytes, calcTokensPerSecond, getBestQuantKey } from './calculator.js';
-import { HARDWARE, APPLE_PRESETS, CATEGORY_LABELS, compatClass, compatLabel, effectiveVram, scoreCompatibility } from './hardware.js';
+import { HARDWARE, APPLE_PRESETS, CPU_PRESETS, CATEGORY_LABELS, compatClass, compatLabel, effectiveVram, scoreCompatibility } from './hardware.js';
 
 // ---- Utilities ----
 
@@ -219,7 +219,7 @@ export function updateQuantTableSelection(activeQuantKey) {
 
 export function renderHardwareGrid(
   container, modelInfo, activeRow, userVramOverrides, contextLength,
-  gpuMultiplier = 1, userBandwidth = {}, allRows = [], applePresetIdx = 0
+  gpuMultiplier = 1, userBandwidth = {}, allRows = [], applePresetIdx = 0, cpuPresetIdx = 2
 ) {
   if (!activeRow) {
     container.innerHTML = '';
@@ -257,7 +257,7 @@ export function renderHardwareGrid(
         <div class="hw-grid">
           ${items.map(hw => renderHwCard(
             hw, activeRow, userVramOverrides, gpuMultiplier, userBandwidth,
-            allRows, modelInfo.parameterCount, applePresetIdx
+            allRows, modelInfo.parameterCount, applePresetIdx, cpuPresetIdx
           )).join('')}
         </div>
       </div>`;
@@ -265,6 +265,13 @@ export function renderHardwareGrid(
 
   html += '</div>';
   container.innerHTML = html;
+}
+
+function buildCpuSelect(cpuPresetIdx) {
+  const opts = CPU_PRESETS.map((p, i) =>
+    `<option value="${i}"${i === cpuPresetIdx ? ' selected' : ''}>${p.label}</option>`
+  ).join('');
+  return `<select class="hw-card__select" id="hw-select-cpu" data-hw="cpu">${opts}</select>`;
 }
 
 function buildAppleSelect(applePresetIdx) {
@@ -282,7 +289,7 @@ function buildAppleSelect(applePresetIdx) {
   return html;
 }
 
-function renderHwCard(hw, activeRow, userVramOverrides, gpuMult, userBandwidth, allRows, paramCount, applePresetIdx) {
+function renderHwCard(hw, activeRow, userVramOverrides, gpuMult, userBandwidth, allRows, paramCount, applePresetIdx, cpuPresetIdx) {
   // Resolve VRAM and bandwidth for this card
   let availGb, bandwidthGBs;
 
@@ -290,10 +297,10 @@ function renderHwCard(hw, activeRow, userVramOverrides, gpuMult, userBandwidth, 
     const preset = APPLE_PRESETS[applePresetIdx] || APPLE_PRESETS[0];
     availGb = Math.max(1, preset.ram - 4);
     bandwidthGBs = userBandwidth['apple'] ?? preset.bandwidth;
-  } else if (hw.userInput) {
-    const userGb = userVramOverrides[hw.id] ?? hw.defaultGb ?? 32;
-    availGb = effectiveVram(hw, userGb);
-    bandwidthGBs = null; // CPU: too variable to estimate
+  } else if (hw.id === 'cpu') {
+    const preset = CPU_PRESETS[cpuPresetIdx] || CPU_PRESETS[2];
+    availGb = preset.ram;
+    bandwidthGBs = null; // too variable to estimate
   } else {
     availGb = hw.vramGb * gpuMult;
     bandwidthGBs = hw.bandwidthGBs * gpuMult;
@@ -321,34 +328,17 @@ function renderHwCard(hw, activeRow, userVramOverrides, gpuMult, userBandwidth, 
       Best fit: <span class="hw-card__best-quant${isCurrent ? ' hw-card__best-quant--match' : ''}">${bestLabel}</span>
     </div>`;
 
-  // Apple dropdown or CPU number input
+  // Dropdown inputs for Apple and CPU; no input for fixed GPUs
   let inputRow = '';
   if (hw.id === 'apple') {
-    inputRow = `
-      <div class="hw-card__input-row">
-        ${buildAppleSelect(applePresetIdx)}
-      </div>`;
-  } else if (hw.userInput) {
-    const userGb = userVramOverrides[hw.id] ?? hw.defaultGb ?? 32;
-    inputRow = `
-      <div class="hw-card__input-row">
-        <label for="hw-input-${hw.id}">RAM:</label>
-        <input
-          id="hw-input-${hw.id}"
-          class="hw-card__input"
-          type="number" min="1" max="2048"
-          value="${userGb}"
-          data-hw="${hw.id}"
-        >
-        <span style="font-size:11px;color:var(--text-muted)">GB</span>
-      </div>`;
+    inputRow = `<div class="hw-card__input-row">${buildAppleSelect(applePresetIdx)}</div>`;
+  } else if (hw.id === 'cpu') {
+    inputRow = `<div class="hw-card__input-row">${buildCpuSelect(cpuPresetIdx)}</div>`;
   }
 
-  const vramLabel = hw.id === 'apple'
+  const vramLabel = (hw.id === 'apple' || hw.id === 'cpu')
     ? `${availGb} GB usable`
-    : hw.userInput
-      ? `${availGb} GB usable`
-      : gpuMult > 1
+    : gpuMult > 1
         ? `${availGb} GB VRAM (×${gpuMult})`
         : `${availGb} GB VRAM`;
 

@@ -69,6 +69,16 @@ export const APPLE_PRESETS = [
   { label: 'M1 Ultra 128GB', ram: 128, bandwidth: 800, group: 'M1' },
 ];
 
+export const CPU_PRESETS = [
+  { label: '8 GB',   ram: 8   },
+  { label: '16 GB',  ram: 16  },
+  { label: '32 GB',  ram: 32  },
+  { label: '64 GB',  ram: 64  },
+  { label: '128 GB', ram: 128 },
+  { label: '256 GB', ram: 256 },
+  { label: '512 GB', ram: 512 },
+];
+
 export const CATEGORY_LABELS = {
   consumer: 'Consumer',
   prosumer: 'Prosumer',
