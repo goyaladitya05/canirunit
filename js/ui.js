@@ -79,10 +79,12 @@ const MODEL_TYPE_META = {
   unknown:   { label: null,           cls: ''               },
 };
 
+// All variants share badge--yellow — consistent "capability/fine-tuning" color
+// distinct from type badges (per-type colors) and series badges (neutral gray)
 const VARIANT_META = {
-  reasoning: 'Reasoning',
-  code:      'Code',
-  instruct:  'Instruct',
+  reasoning: { label: 'Reasoning', cls: 'badge--yellow' },
+  code:      { label: 'Code',      cls: 'badge--yellow' },
+  instruct:  { label: 'Instruct',  cls: 'badge--yellow' },
 };
 
 export function renderModelSummary(container, modelInfo) {
@@ -97,7 +99,7 @@ export function renderModelSummary(container, modelInfo) {
   const seriesBadge = seriesName
     ? `<span class="badge badge--neutral">${seriesName}</span>` : '';
   const variantBadges = (variants || [])
-    .map(v => VARIANT_META[v] ? `<span class="badge badge--neutral">${VARIANT_META[v]}</span>` : '')
+    .map(v => VARIANT_META[v] ? `<span class="badge ${VARIANT_META[v].cls}">${VARIANT_META[v].label}</span>` : '')
     .join('');
   const noConfigBadge = !hasConfig
     ? '<span class="badge badge--neutral">No config.json</span>' : '';
