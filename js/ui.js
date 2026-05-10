@@ -270,10 +270,18 @@ export function renderHardwareGrid(
 }
 
 function buildCpuSelect(cpuPresetIdx) {
-  const opts = CPU_PRESETS.map((p, i) =>
-    `<option value="${i}"${i === cpuPresetIdx ? ' selected' : ''}>${p.label}</option>`
-  ).join('');
-  return `<select class="hw-card__select" id="hw-select-cpu" data-hw="cpu">${opts}</select>`;
+  const groups = [...new Set(CPU_PRESETS.map(p => p.group))];
+  let html = `<select class="hw-card__select" id="hw-select-cpu" data-hw="cpu">`;
+  for (const g of groups) {
+    html += `<optgroup label="${g}">`;
+    CPU_PRESETS.forEach((p, i) => {
+      if (p.group !== g) return;
+      html += `<option value="${i}"${i === cpuPresetIdx ? ' selected' : ''}>${p.label}</option>`;
+    });
+    html += `</optgroup>`;
+  }
+  html += `</select>`;
+  return html;
 }
 
 function buildAppleSelect(applePresetIdx) {
@@ -300,9 +308,9 @@ function renderHwCard(hw, activeRow, userVramOverrides, gpuMult, userBandwidth, 
     availGb = Math.max(1, preset.ram - 4);
     bandwidthGBs = userBandwidth['apple'] ?? preset.bandwidth;
   } else if (hw.id === 'cpu') {
-    const preset = CPU_PRESETS[cpuPresetIdx] || CPU_PRESETS[2];
+    const preset = CPU_PRESETS[cpuPresetIdx] || CPU_PRESETS[9];
     availGb = preset.ram;
-    bandwidthGBs = 50; // ~50 GB/s: conservative DDR5 dual-channel estimate
+    bandwidthGBs = preset.bandwidth;
   } else {
     availGb = hw.vramGb * gpuMult;
     bandwidthGBs = hw.bandwidthGBs * gpuMult;

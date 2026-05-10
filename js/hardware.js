@@ -70,13 +70,25 @@ export const APPLE_PRESETS = [
 ];
 
 export const CPU_PRESETS = [
-  { label: '8 GB',   ram: 8   },
-  { label: '16 GB',  ram: 16  },
-  { label: '32 GB',  ram: 32  },
-  { label: '64 GB',  ram: 64  },
-  { label: '128 GB', ram: 128 },
-  { label: '256 GB', ram: 256 },
-  { label: '512 GB', ram: 512 },
+  // Laptop LPDDR5 (soldered, high-bandwidth for size)
+  { label: '8 GB',   ram: 8,   bandwidth: 51,  group: 'Laptop (LPDDR5)'          },
+  { label: '16 GB',  ram: 16,  bandwidth: 68,  group: 'Laptop (LPDDR5)'          },
+  { label: '32 GB',  ram: 32,  bandwidth: 68,  group: 'Laptop (LPDDR5)'          },
+  { label: '64 GB',  ram: 64,  bandwidth: 68,  group: 'Laptop (LPDDR5)'          },
+  // Desktop DDR4
+  { label: '8 GB',   ram: 8,   bandwidth: 26,  group: 'Desktop DDR4 (single-ch)' },
+  { label: '16 GB',  ram: 16,  bandwidth: 51,  group: 'Desktop DDR4 (dual-ch)'   },
+  { label: '32 GB',  ram: 32,  bandwidth: 51,  group: 'Desktop DDR4 (dual-ch)'   },
+  { label: '64 GB',  ram: 64,  bandwidth: 51,  group: 'Desktop DDR4 (dual-ch)'   },
+  // Desktop DDR5
+  { label: '16 GB',  ram: 16,  bandwidth: 89,  group: 'Desktop DDR5 (dual-ch)'   },
+  { label: '32 GB',  ram: 32,  bandwidth: 89,  group: 'Desktop DDR5 (dual-ch)'   },
+  { label: '64 GB',  ram: 64,  bandwidth: 89,  group: 'Desktop DDR5 (dual-ch)'   },
+  { label: '128 GB', ram: 128, bandwidth: 89,  group: 'Desktop DDR5 (dual-ch)'   },
+  // Workstation / HEDT quad-channel DDR5
+  { label: '128 GB', ram: 128, bandwidth: 179, group: 'Workstation DDR5 (quad-ch)'},
+  { label: '256 GB', ram: 256, bandwidth: 179, group: 'Workstation DDR5 (quad-ch)'},
+  { label: '512 GB', ram: 512, bandwidth: 179, group: 'Workstation DDR5 (quad-ch)'},
 ];
 
 export const CATEGORY_LABELS = {

@@ -20,7 +20,7 @@ const state = {
   userBandwidth: {},      // { hwId: bandwidthGBs } -- set for Apple presets
   gpuMultiplier: 1,       // 1 / 2 / 4 tensor-parallel GPU count
   applePresetIdx: 0,      // index into APPLE_PRESETS
-  cpuPresetIdx: 2,        // index into CPU_PRESETS (default 32 GB)
+  cpuPresetIdx: 9,        // index into CPU_PRESETS (default: 32 GB DDR5 dual-ch)
   hasToken: false,
 };
 
