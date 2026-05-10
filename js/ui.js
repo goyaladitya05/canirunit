@@ -302,7 +302,7 @@ function renderHwCard(hw, activeRow, userVramOverrides, gpuMult, userBandwidth, 
   } else if (hw.id === 'cpu') {
     const preset = CPU_PRESETS[cpuPresetIdx] || CPU_PRESETS[2];
     availGb = preset.ram;
-    bandwidthGBs = null; // too variable to estimate
+    bandwidthGBs = 50; // ~50 GB/s: conservative DDR5 dual-channel estimate
   } else {
     availGb = hw.vramGb * gpuMult;
     bandwidthGBs = hw.bandwidthGBs * gpuMult;
