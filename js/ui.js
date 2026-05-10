@@ -44,15 +44,29 @@ function contextToSlider(tokens) {
 
 // ---- Step 2: Model Summary ----
 
-export function renderModelSummary(container, modelInfo) {
-  const { modelId, parameterCount, architecture, pipeline, contextLength,
-          downloads, likes, hasConfig } = modelInfo;
+const MODEL_TYPE_META = {
+  llm:       { label: 'LLM',       cls: 'badge--blue' },
+  slm:       { label: 'SLM',       cls: 'badge--green' },
+  moe:       { label: 'MoE',       cls: 'badge--orange' },
+  vlm:       { label: 'VLM',       cls: 'badge--purple' },
+  embedding: { label: 'Embedding', cls: 'badge--neutral' },
+  diffusion: { label: 'Diffusion', cls: 'badge--pink' },
+  unknown:   { label: null,        cls: '' },
+};
 
-  const archLabel = architecture
-    ? architecture.replace(/_/g, ' ')
-    : (pipeline || 'Unknown');
+export function renderModelSummary(container, modelInfo) {
+  const { modelId, parameterCount, contextLength,
+          downloads, likes, hasConfig, modelType, seriesName } = modelInfo;
 
   const hfUrl = `https://huggingface.co/${modelId}`;
+  const typeMeta = MODEL_TYPE_META[modelType] || MODEL_TYPE_META.unknown;
+
+  const typeBadge = typeMeta.label
+    ? `<span class="badge ${typeMeta.cls}">${typeMeta.label}</span>` : '';
+  const seriesBadge = seriesName
+    ? `<span class="badge badge--neutral">${seriesName}</span>` : '';
+  const noConfigBadge = !hasConfig
+    ? '<span class="badge badge--neutral">No config.json</span>' : '';
 
   container.innerHTML = `
     <div class="model-card step--entering">
@@ -62,8 +76,7 @@ export function renderModelSummary(container, modelInfo) {
             <a href="${hfUrl}" target="_blank" rel="noopener">${modelId}</a>
           </div>
           <div class="model-card__tags">
-            <span class="badge badge--blue">${archLabel}</span>
-            ${!hasConfig ? '<span class="badge badge--neutral">No config.json</span>' : ''}
+            ${typeBadge}${seriesBadge}${noConfigBadge}
           </div>
         </div>
         <a href="${hfUrl}" class="btn btn--ghost btn--sm" target="_blank" rel="noopener">View on HuggingFace &rarr;</a>
