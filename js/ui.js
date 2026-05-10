@@ -63,7 +63,6 @@ export function renderModelSummary(container, modelInfo) {
           </div>
           <div class="model-card__tags">
             <span class="badge badge--blue">${archLabel}</span>
-            ${pipeline && pipeline !== archLabel ? `<span class="badge badge--neutral">${pipeline}</span>` : ''}
             ${!hasConfig ? '<span class="badge badge--neutral">No config.json</span>' : ''}
           </div>
         </div>
