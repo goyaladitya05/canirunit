@@ -16,17 +16,6 @@ Paste a model ID and get storage size, VRAM requirements across quantization for
 
 **Shareable links** encode the model ID and selected quantization in the URL hash, so you can share a direct link to a specific result.
 
-## Running locally
-
-```bash
-python -m http.server 8080
-```
-
-Then open `http://localhost:8080`. A proper HTTP server is required because the app uses ES modules.
-
-## Deployment
-
-Static files only, no build step, no environment variables. Works on GitHub Pages, Vercel, Netlify, or any static host.
 
 ## License
 
