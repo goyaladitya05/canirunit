@@ -44,12 +44,37 @@ export function parseModelInfo(modelId, apiData, configData) {
 
   if (hasConfig) {
     architecture = configData.model_type || configData.architectures?.[0] || null;
-    hiddenSize = configData.hidden_size || configData.d_model || configData.n_embd || null;
-    numLayers = configData.num_hidden_layers || configData.n_layer || configData.num_layers || null;
-    numHeads = configData.num_attention_heads || configData.n_head || null;
+
+    hiddenSize = configData.hidden_size
+      || configData.d_model
+      || configData.n_embd
+      || configData.embed_dim
+      || null;
+
+    numLayers = configData.num_hidden_layers
+      || configData.n_layer
+      || configData.num_layers
+      || configData.n_layers
+      || null;
+
+    numHeads = configData.num_attention_heads
+      || configData.n_head
+      || configData.num_heads
+      || null;
+
+    // GQA: use KV heads if present, else fall back to full attention heads
     numKVHeads = configData.num_key_value_heads || numHeads;
+
     vocabSize = configData.vocab_size || null;
     contextLength = extractContextLength(configData);
+
+    // Some MoE configs nest attention config under a sub-object
+    if (!hiddenSize && configData.text_config) {
+      hiddenSize = configData.text_config.hidden_size || null;
+      numLayers  = numLayers  || configData.text_config.num_hidden_layers || null;
+      numHeads   = numHeads   || configData.text_config.num_attention_heads || null;
+      numKVHeads = configData.text_config.num_key_value_heads || numHeads;
+    }
   }
 
   // Cap absurdly large context lengths (some models report 2M+)

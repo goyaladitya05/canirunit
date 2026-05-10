@@ -56,30 +56,35 @@ export function renderModelSummary(container, modelInfo) {
 
   container.innerHTML = `
     <div class="model-card step--entering">
-      <div class="model-card__name">
-        <a href="${hfUrl}" target="_blank" rel="noopener">${modelId}</a>
-      </div>
-      <div style="margin-top:4px">
-        <span class="badge badge--blue">${archLabel}</span>
-        ${!hasConfig ? '<span class="badge badge--neutral" style="margin-left:4px">No config.json</span>' : ''}
-      </div>
-      <div class="model-card__meta">
-        <div class="model-card__stat">
-          <span class="model-card__stat-label">Parameters</span>
-          <span class="model-card__stat-value">${formatParams(parameterCount)}</span>
+      <div class="model-card__header">
+        <div class="model-card__identity">
+          <div class="model-card__name">
+            <a href="${hfUrl}" target="_blank" rel="noopener">${modelId}</a>
+          </div>
+          <div class="model-card__tags">
+            <span class="badge badge--blue">${archLabel}</span>
+            ${pipeline && pipeline !== archLabel ? `<span class="badge badge--neutral">${pipeline}</span>` : ''}
+            ${!hasConfig ? '<span class="badge badge--neutral">No config.json</span>' : ''}
+          </div>
         </div>
-        ${hasConfig ? `
+        <a href="${hfUrl}" class="btn btn--ghost btn--sm" target="_blank" rel="noopener">View on HuggingFace &rarr;</a>
+      </div>
+      <div class="model-card__stats">
         <div class="model-card__stat">
-          <span class="model-card__stat-label">Max context</span>
-          <span class="model-card__stat-value">${formatContext(contextLength)}</span>
-        </div>` : ''}
-        <div class="model-card__stat">
-          <span class="model-card__stat-label">Downloads</span>
-          <span class="model-card__stat-value">${formatNumber(downloads)}</span>
+          <div class="model-card__stat-value">${parameterCount ? parameterCount.toFixed(2) + 'B' : 'Unknown'}</div>
+          <div class="model-card__stat-label">Parameters</div>
         </div>
         <div class="model-card__stat">
-          <span class="model-card__stat-label">Likes</span>
-          <span class="model-card__stat-value">${formatNumber(likes)}</span>
+          <div class="model-card__stat-value">${hasConfig ? formatContext(contextLength) : 'N/A'}</div>
+          <div class="model-card__stat-label">Max context</div>
+        </div>
+        <div class="model-card__stat">
+          <div class="model-card__stat-value">${formatNumber(downloads)}</div>
+          <div class="model-card__stat-label">Downloads</div>
+        </div>
+        <div class="model-card__stat">
+          <div class="model-card__stat-value">${formatNumber(likes)}</div>
+          <div class="model-card__stat-label">Likes</div>
         </div>
       </div>
     </div>
