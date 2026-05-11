@@ -508,13 +508,21 @@
 }
 
 .slider-ticks {
-  display: flex;
-  justify-content: space-between;
+  position: relative;
+  height: 16px;
+  margin-bottom: var(--space-5);
+}
+
+.slider-ticks span {
+  position: absolute;
   font-size: 11px;
   color: var(--text-muted);
   font-family: var(--font-mono);
-  margin-bottom: var(--space-5);
+  transform: translateX(-50%);
 }
+
+.slider-ticks span:first-child { transform: none; }
+.slider-ticks span:last-child  { transform: translateX(-100%); }
 
 .kv-stats {
   display: grid;

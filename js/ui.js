@@ -424,11 +424,11 @@ export function renderContextSlider(container, modelInfo, activeRow, contextLeng
           step="1"
         >
         <div class="slider-ticks">
-          <span>512</span>
-          <span>8K</span>
-          <span>64K</span>
-          <span>256K</span>
-          <span>1M</span>
+          <span style="left:0%">512</span>
+          <span style="left:36.4%">8K</span>
+          <span style="left:63.6%">64K</span>
+          <span style="left:81.8%">256K</span>
+          <span style="left:100%">1M</span>
         </div>
         <div class="kv-stats">
           <div class="kv-stat">
