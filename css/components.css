@@ -109,6 +109,13 @@
 
 .model-card__identity {}
 
+.model-card__actions {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-shrink: 0;
+}
+
 .model-card__name {
   font-size: 20px;
   font-weight: 700;

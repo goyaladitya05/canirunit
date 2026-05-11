@@ -1,16 +1,27 @@
 export const HARDWARE = [
-  // Consumer GPUs
+  // Consumer GPUs — RTX 50 series
+  { id: 'rtx5090',    name: 'RTX 5090',     vramGb: 32,   category: 'consumer', bandwidthGBs: 1790 },
+  { id: 'rtx5080',    name: 'RTX 5080',     vramGb: 16,   category: 'consumer', bandwidthGBs: 960  },
+
+  // Consumer GPUs — RTX 40 series
   { id: 'rtx4090',    name: 'RTX 4090',     vramGb: 23.5, category: 'consumer', bandwidthGBs: 1008 },
-  { id: 'rtx3090',    name: 'RTX 3090',     vramGb: 23.5, category: 'consumer', bandwidthGBs: 936  },
   { id: 'rtx4080',    name: 'RTX 4080',     vramGb: 15.5, category: 'consumer', bandwidthGBs: 717  },
   { id: 'rtx4070',    name: 'RTX 4070',     vramGb: 11.5, category: 'consumer', bandwidthGBs: 504  },
+
+  // Consumer GPUs — RTX 30 series
+  { id: 'rtx3090',    name: 'RTX 3090',     vramGb: 23.5, category: 'consumer', bandwidthGBs: 936  },
   { id: 'rtx3080',    name: 'RTX 3080',     vramGb: 9.5,  category: 'consumer', bandwidthGBs: 760  },
+
+  // Consumer GPUs — AMD
+  { id: 'rx7900xtx',  name: 'RX 7900 XTX',  vramGb: 24,   category: 'consumer', bandwidthGBs: 960  },
 
   // Prosumer
   { id: 'rtx4000ada', name: 'RTX 4000 Ada', vramGb: 19.5, category: 'prosumer', bandwidthGBs: 576  },
   { id: 'a4000',      name: 'A4000',        vramGb: 15.5, category: 'prosumer', bandwidthGBs: 448  },
 
   // Cloud / Pro
+  { id: 'b200',       name: 'B200',         vramGb: 192,  category: 'cloud',    bandwidthGBs: 8000 },
+  { id: 'h200',       name: 'H200 SXM',     vramGb: 141,  category: 'cloud',    bandwidthGBs: 4800 },
   { id: 'h100',       name: 'H100 SXM',     vramGb: 79,   category: 'cloud',    bandwidthGBs: 3350 },
   { id: 'a100_80',    name: 'A100 80GB',    vramGb: 79,   category: 'cloud',    bandwidthGBs: 2039 },
   { id: 'a100_40',    name: 'A100 40GB',    vramGb: 39,   category: 'cloud',    bandwidthGBs: 1555 },

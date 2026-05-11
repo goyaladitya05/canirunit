@@ -116,6 +116,13 @@ export function renderModelSummary(container, modelInfo) {
   const formatBadge = formatLabel
     ? `<span class="badge badge--format">${formatLabel}</span>` : '';
 
+  // For standard repos, offer a shortcut to find GGUF conversions on HF
+  const modelName = modelId.includes('/') ? modelId.split('/')[1] : modelId;
+  const ggufSearchUrl = `https://huggingface.co/models?search=${encodeURIComponent(modelName + ' GGUF')}&sort=downloads`;
+  const findGGUFBtn = (repoFormat === 'standard')
+    ? `<a href="${ggufSearchUrl}" class="btn btn--ghost btn--sm" target="_blank" rel="noopener">Find GGUF →</a>`
+    : '';
+
   container.innerHTML = `
     <div class="model-card step--entering">
       <div class="model-card__header">
@@ -127,7 +134,10 @@ export function renderModelSummary(container, modelInfo) {
             ${typeBadge}${seriesBadge}${variantBadges}${formatBadge}${noConfigBadge}
           </div>
         </div>
-        <a href="${hfUrl}" class="btn btn--ghost btn--sm" target="_blank" rel="noopener">View on HuggingFace &rarr;</a>
+        <div class="model-card__actions">
+          ${findGGUFBtn}
+          <a href="${hfUrl}" class="btn btn--ghost btn--sm" target="_blank" rel="noopener">View on HuggingFace &rarr;</a>
+        </div>
       </div>
       <div class="model-card__stats">
         <div class="model-card__stat">
