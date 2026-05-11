@@ -250,7 +250,7 @@ export function renderHardwareGrid(
     groups[hw.category].push(hw);
   });
 
-  const multBtns = [1, 2, 4].map(m => `
+  const multBtns = [1, 2, 4, 8].map(m => `
     <button class="gpu-mult-btn${gpuMultiplier === m ? ' active' : ''}" data-mult="${m}">×${m}</button>
   `).join('');
 
