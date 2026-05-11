@@ -236,6 +236,13 @@
   border-color: var(--yellow-border);
 }
 
+.badge--format {
+  background: rgba(139, 148, 158, 0.1);
+  color: var(--text-secondary);
+  border-color: var(--border);
+  font-family: var(--font-mono);
+  letter-spacing: 0.03em;
+}
 
 /* ---- Quant table ---- */
 .quant-table-wrap {

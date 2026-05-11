@@ -1,3 +1,63 @@
+// ---- Repo format detection ----
+
+function extractGGUFQuantKey(filename) {
+  // Strip shard suffix (.gguf and -00001-of-00003 part)
+  const base = filename.replace(/\.gguf$/i, '').replace(/-\d+-of-\d+$/, '');
+  // Quant is the last dash-separated segment (e.g. model-name-Q4_K_M → Q4_K_M)
+  const lastSeg = base.split('-').pop().toUpperCase();
+
+  const knownQuants = [
+    'IQ3_XXS', 'IQ2_XXS', 'IQ4_XS', 'IQ3_XS', 'IQ2_XS',
+    'Q5_K_M', 'Q5_K_S', 'Q4_K_M', 'Q4_K_S', 'Q3_K_L', 'Q3_K_M', 'Q3_K_S',
+    'IQ4_NL', 'IQ3_M', 'IQ3_S', 'IQ2_M', 'IQ2_S', 'IQ1_S',
+    'Q8_0', 'Q6_K', 'Q5_0', 'Q4_0', 'Q2_K',
+    'BF16', 'F16', 'F32',
+  ];
+  // Exact match against the last segment (avoids Q4_0 matching Q4_0_4_8 etc.)
+  if (knownQuants.includes(lastSeg)) return lastSeg;
+  // Unknown variant (e.g. Q4_0_4_8, Q3_K_XL) — use segment as-is
+  return lastSeg || null;
+}
+
+function detectRepoFormat(apiData) {
+  const siblings = apiData.siblings || [];
+  const tags = (apiData.tags || []).map(t => t.toLowerCase());
+
+  if (siblings.some(s => /\.gguf$/i.test(s.rfilename || ''))) return 'gguf';
+  if (siblings.some(s => /\.onnx$/i.test(s.rfilename || ''))) return 'onnx';
+  if (tags.includes('awq'))      return 'awq';
+  if (tags.includes('gptq'))     return 'gptq';
+  if (tags.includes('openvino')) return 'openvino';
+  if (tags.includes('exl2'))     return 'exl2';
+  if (tags.includes('gguf'))     return 'gguf';
+  return 'standard';
+}
+
+function parseGGUFFiles(apiData) {
+  const siblings = apiData.siblings || [];
+  // aggregate split shards by quantKey → sum sizes
+  const byKey = new Map();
+
+  siblings.forEach(s => {
+    const fn = s.rfilename || '';
+    if (!/\.gguf$/i.test(fn)) return;
+    const lower = fn.toLowerCase();
+    if (lower.includes('mmproj') || lower.includes('vocab')) return;
+
+    const quantKey = extractGGUFQuantKey(fn);
+    const key = quantKey || fn;
+    const sizeBytes = s.size || 0;
+
+    if (byKey.has(key)) {
+      byKey.get(key).sizeBytes += sizeBytes;
+    } else {
+      byKey.set(key, { filename: fn, sizeBytes, quantKey });
+    }
+  });
+
+  return [...byKey.values()].filter(f => f.sizeBytes > 0);
+}
+
 function extractParamCount(apiData, modelId) {
   if (apiData.safetensors?.total) {
     return apiData.safetensors.total / 1e9;
@@ -206,6 +266,9 @@ export function parseModelInfo(modelId, apiData, configData) {
   const pipeline = apiData.pipeline_tag || null;
   const tags = apiData.tags || [];
 
+  const repoFormat = detectRepoFormat(apiData);
+  const ggufFiles = repoFormat === 'gguf' ? parseGGUFFiles(apiData) : [];
+
   return {
     modelId,
     parameterCount,
@@ -225,5 +288,7 @@ export function parseModelInfo(modelId, apiData, configData) {
     modelType: detectModelType(parameterCount, architecture, pipeline, tags, configData),
     variants: detectVariants(modelId, pipeline, tags),
     seriesName: detectSeriesName(modelId),
+    repoFormat,
+    ggufFiles,
   };
 }

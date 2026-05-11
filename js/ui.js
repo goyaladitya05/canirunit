@@ -87,9 +87,18 @@ const VARIANT_META = {
   instruct:  { label: 'Instruct',  cls: 'badge--yellow' },
 };
 
+const FORMAT_META = {
+  gguf:     'GGUF',
+  awq:      'AWQ',
+  gptq:     'GPTQ',
+  openvino: 'OpenVINO',
+  onnx:     'ONNX',
+  exl2:     'EXL2',
+};
+
 export function renderModelSummary(container, modelInfo) {
   const { modelId, parameterCount, contextLength,
-          downloads, likes, hasConfig, modelType, seriesName, variants } = modelInfo;
+          downloads, likes, hasConfig, modelType, seriesName, variants, repoFormat } = modelInfo;
 
   const hfUrl = `https://huggingface.co/${modelId}`;
   const typeMeta = MODEL_TYPE_META[modelType] || MODEL_TYPE_META.unknown;
@@ -103,6 +112,9 @@ export function renderModelSummary(container, modelInfo) {
     .join('');
   const noConfigBadge = !hasConfig
     ? '<span class="badge badge--neutral">No config.json</span>' : '';
+  const formatLabel = FORMAT_META[repoFormat];
+  const formatBadge = formatLabel
+    ? `<span class="badge badge--format">${formatLabel}</span>` : '';
 
   container.innerHTML = `
     <div class="model-card step--entering">
@@ -112,7 +124,7 @@ export function renderModelSummary(container, modelInfo) {
             <a href="${hfUrl}" target="_blank" rel="noopener">${modelId}</a>
           </div>
           <div class="model-card__tags">
-            ${typeBadge}${seriesBadge}${variantBadges}${noConfigBadge}
+            ${typeBadge}${seriesBadge}${variantBadges}${formatBadge}${noConfigBadge}
           </div>
         </div>
         <a href="${hfUrl}" class="btn btn--ghost btn--sm" target="_blank" rel="noopener">View on HuggingFace &rarr;</a>
@@ -142,12 +154,21 @@ export function renderModelSummary(container, modelInfo) {
 // ---- Step 3: Quant Table ----
 
 export function renderQuantTable(container, modelInfo, rows, activeQuantKey) {
-  const { parameterCount, hasConfig } = modelInfo;
+  const { parameterCount, hasConfig, repoFormat } = modelInfo;
+  const isGGUF = repoFormat === 'gguf';
 
-  if (!parameterCount) {
+  if (!parameterCount && !isGGUF) {
     container.innerHTML = `
       <div class="alert alert--warning">
         Could not determine parameter count for this model. Storage estimates are unavailable.
+      </div>`;
+    return;
+  }
+
+  if (isGGUF && rows.length === 0) {
+    container.innerHTML = `
+      <div class="alert alert--warning">
+        This is a GGUF repo but no .gguf files were found with size information.
       </div>`;
     return;
   }
@@ -156,13 +177,19 @@ export function renderQuantTable(container, modelInfo, rows, activeQuantKey) {
     ? ''
     : '<span class="note">KV cache unavailable (no config.json)</span>';
 
-  const groupedRows = renderQuantRows(rows, activeQuantKey, hasConfig);
+  const displayRows = isGGUF ? rows : rows.filter(r => r.family === 'standard');
+  const tableRows = renderQuantRows(displayRows, activeQuantKey, hasConfig, isGGUF);
+
+  const sizeHeader = isGGUF ? 'File size' : 'Model size';
+  const sectionNote = isGGUF
+    ? '<span class="note">Actual file sizes from HuggingFace</span>'
+    : kvNote;
 
   container.innerHTML = `
     <div class="section step--entering">
       <div class="section-header">
         <span class="section-title">Quantization formats</span>
-        ${kvNote}
+        ${sectionNote}
       </div>
       <p class="quant-hint">Click a row to select it and see hardware compatibility below.</p>
       <div class="quant-table-wrap">
@@ -171,13 +198,13 @@ export function renderQuantTable(container, modelInfo, rows, activeQuantKey) {
             <tr>
               <th>Format</th>
               <th>Bits/weight</th>
-              <th>Model size</th>
+              <th>${sizeHeader}</th>
               <th>VRAM (+20%)</th>
               ${hasConfig ? '<th>KV cache</th><th>Total VRAM</th>' : ''}
             </tr>
           </thead>
           <tbody id="quant-tbody">
-            ${groupedRows}
+            ${tableRows}
           </tbody>
         </table>
       </div>
@@ -185,30 +212,19 @@ export function renderQuantTable(container, modelInfo, rows, activeQuantKey) {
   `;
 }
 
-function renderQuantRows(rows, activeQuantKey, hasConfig) {
-  let html = '';
-  let lastFamily = null;
-
-  rows.forEach(row => {
-    if (row.family !== lastFamily) {
-      const label = row.family === 'gguf' ? 'GGUF formats' : 'Standard formats';
-      const colspan = hasConfig ? 6 : 4;
-      html += `<tr class="group-header"><td colspan="${colspan}">${label}</td></tr>`;
-      lastFamily = row.family;
-    }
-
+function renderQuantRows(rows, activeQuantKey, hasConfig, isGGUF = false) {
+  return rows.map(row => {
     const selected = row.key === activeQuantKey ? ' selected' : '';
-    html += `
+    const bpwDisplay = row.bpw > 0 ? row.bpw.toFixed(2) : '—';
+    return `
       <tr class="quant-row${selected}" data-quant="${row.key}">
         <td>${row.label}</td>
-        <td>${row.bpw.toFixed(2)}</td>
+        <td>${bpwDisplay}</td>
         <td>${formatBytes(row.storageBytes)}</td>
         <td>${formatBytes(row.vramBytes)}</td>
         ${hasConfig ? `<td>${row.kvBytes > 0 ? formatBytes(row.kvBytes) : '-'}</td><td>${formatBytes(row.totalVram)}</td>` : ''}
       </tr>`;
-  });
-
-  return html;
+  }).join('');
 }
 
 export function updateQuantTableSelection(activeQuantKey) {

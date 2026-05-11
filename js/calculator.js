@@ -85,6 +85,31 @@ export function calcAllQuantRows(modelInfo, contextLength) {
   });
 }
 
+// Compute rows from actual GGUF file sizes (real sizes from HF siblings)
+export function calcGGUFRows(modelInfo, ggufFiles, contextLength) {
+  const { parameterCount, hasConfig } = modelInfo;
+  if (!ggufFiles || ggufFiles.length === 0) return [];
+
+  return [...ggufFiles].sort((a, b) => a.sizeBytes - b.sizeBytes).map(f => {
+    const storageBytes = f.sizeBytes;
+    const vramBytes = storageBytes * 1.2;
+    const bpw = parameterCount ? (storageBytes * 8) / (parameterCount * 1e9) : 0;
+    const kvBytes = hasConfig ? calcKVCacheBytes(modelInfo, contextLength) : 0;
+    const totalVram = vramBytes + kvBytes;
+    return {
+      key: f.quantKey || f.filename,
+      label: f.quantKey || f.filename.replace(/\.gguf$/i, '').split('-').pop(),
+      bpw,
+      family: 'gguf',
+      storageBytes,
+      vramBytes,
+      kvBytes,
+      totalVram,
+      filename: f.filename,
+    };
+  });
+}
+
 // Memory-bandwidth-limited token throughput estimate (batch=1, single sequence).
 // Formula: TPS ≈ bandwidth × efficiency / bytes_per_token
 // Accuracy: ±50% for consumer/prosumer; less accurate for very high-bandwidth cloud GPUs
@@ -100,6 +125,10 @@ export function calcTokensPerSecond(params_B, bpw, bandwidthGBs) {
 export function getBestQuantKey(rows, availableGb) {
   if (!rows || !availableGb) return null;
   const availBytes = availableGb * 1e9;
-  const fit = rows.find(r => r.family === 'standard' && r.totalVram <= availBytes);
-  return fit ? fit.key : null;
+  // Standard rows are ordered highest→lowest quality; find() returns best that fits
+  const standardFit = rows.find(r => r.family === 'standard' && r.totalVram <= availBytes);
+  if (standardFit) return standardFit.key;
+  // GGUF rows are sorted ascending by size; pop() gives highest quality that fits
+  const ggufFit = rows.filter(r => r.family === 'gguf' && r.totalVram <= availBytes).pop();
+  return ggufFit?.key ?? null;
 }

@@ -36,7 +36,7 @@ export async function fetchModelData(modelId) {
 
   try {
     [modelsRes, configRes] = await Promise.all([
-      fetch(`https://huggingface.co/api/models/${modelId}`, { headers }),
+      fetch(`https://huggingface.co/api/models/${modelId}?blobs=true`, { headers }),
       fetch(`https://huggingface.co/${modelId}/resolve/main/config.json`, { headers }),
     ]);
   } catch {

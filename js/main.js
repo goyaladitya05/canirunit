@@ -1,6 +1,6 @@
 import { fetchModelData, fetchTrendingModels, setToken, clearToken, hasToken } from './api.js';
 import { parseModelInfo } from './parser.js';
-import { calcAllQuantRows, calcKVCacheBytes, calcVRAMBytes, calcStorageBytes, getQuant, formatBytes } from './calculator.js';
+import { calcAllQuantRows, calcGGUFRows, calcKVCacheBytes, calcVRAMBytes, calcStorageBytes, getQuant, formatBytes } from './calculator.js';
 import { HARDWARE, APPLE_PRESETS, CPU_PRESETS, scoreCompatibility, compatClass, compatLabel, effectiveVram } from './hardware.js';
 import {
   renderModelSummary, renderQuantTable, renderHardwareGrid, renderContextSlider,
@@ -14,7 +14,7 @@ import { decodeHash, updateHash, clearHash } from './share.js';
 const state = {
   modelId: null,
   modelInfo: null,
-  activeQuantKey: 'Q4_K_M',
+  activeQuantKey: 'fp16',
   contextLength: 4096,
   userVramOverrides: {},
   userBandwidth: {},      // { hwId: bandwidthGBs } -- set for Apple presets
@@ -65,7 +65,11 @@ function getActiveRow() {
 }
 
 function getAllRows() {
-  return calcAllQuantRows(state.modelInfo, state.contextLength);
+  const info = state.modelInfo;
+  if (info.repoFormat === 'gguf') {
+    return calcGGUFRows(info, info.ggufFiles, state.contextLength);
+  }
+  return calcAllQuantRows(info, state.contextLength);
 }
 
 function reRenderHardwareGrid() {
@@ -131,6 +135,16 @@ async function loadModel(modelId) {
   state.modelInfo = modelInfo;
   state.contextLength = Math.min(modelInfo.contextLength, 4096);
 
+  // Pick a sensible default quant key based on repo format
+  if (modelInfo.repoFormat === 'gguf' && modelInfo.ggufFiles.length > 0) {
+    const preferred = modelInfo.ggufFiles.find(f => f.quantKey === 'Q4_K_M')
+      || modelInfo.ggufFiles.find(f => f.quantKey === 'Q5_K_M')
+      || modelInfo.ggufFiles[0];
+    state.activeQuantKey = preferred.quantKey || preferred.filename;
+  } else {
+    state.activeQuantKey = 'fp16';
+  }
+
   renderResults();
   showResultSteps();
 
@@ -185,6 +199,7 @@ function attachQuantTableListeners() {
     });
   });
 }
+
 
 function attachHardwareListeners() {
   // CPU number input
