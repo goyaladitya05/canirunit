@@ -166,12 +166,12 @@ function renderResults() {
   if (activeRow) state.activeQuantKey = activeRow.key;
 
   renderModelSummary(step2Content, state.modelInfo);
-  renderQuantTable(step3Content, state.modelInfo, allRows, state.activeQuantKey);
+  renderContextSlider(step3Content, state.modelInfo, activeRow, state.contextLength);
   renderHardwareGrid(
     step4Content, state.modelInfo, activeRow, state.userVramOverrides,
     state.contextLength, state.gpuMultiplier, state.userBandwidth, allRows, state.applePresetIdx, state.cpuPresetIdx
   );
-  renderContextSlider(step5Content, state.modelInfo, activeRow, state.contextLength);
+  renderQuantTable(step5Content, state.modelInfo, allRows, state.activeQuantKey);
 
   attachQuantTableListeners();
   attachHardwareListeners();
@@ -194,7 +194,7 @@ function attachQuantTableListeners() {
       updateHash(state.modelId, key);
       reRenderHardwareGrid();
       const activeRow = getActiveRow();
-      renderContextSlider(step5Content, state.modelInfo, activeRow, state.contextLength);
+      renderContextSlider(step3Content, state.modelInfo, activeRow, state.contextLength);
       attachSliderListener();
     });
   });
