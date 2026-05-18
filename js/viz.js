@@ -1,8 +1,9 @@
 // Three.js is loaded lazily via CDN when the viz panel opens.
 // All scene state lives here; main.js calls openViz(modelInfo).
 
-const THREE_CDN = 'https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.min.js';
-const ORBIT_CDN = 'https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/controls/OrbitControls.min.js';
+// Resolved via importmap in index.html
+const THREE_CDN = 'three';
+const ORBIT_CDN = 'three/addons/controls/OrbitControls.js';
 
 // ---- Color palette ----
 const C = {
@@ -41,14 +42,19 @@ export async function openViz(modelInfo, loraConfig = null) {
   overlay.classList.add('viz-open');
   document.getElementById('viz-title').textContent = modelInfo.modelId;
   document.getElementById('viz-subtitle').textContent = buildSubtitle(modelInfo);
-  document.getElementById('viz-loading').style.display = 'flex';
+  const loadingEl = document.getElementById('viz-loading');
+  loadingEl.style.display = 'flex';
 
   loraModules = parseLoraModules(loraConfig);
 
-  const THREE = await loadThree();
-  buildScene(THREE, modelInfo);
-
-  document.getElementById('viz-loading').style.display = 'none';
+  try {
+    const THREE = await loadThree();
+    buildScene(THREE, modelInfo);
+    loadingEl.style.display = 'none';
+  } catch (err) {
+    loadingEl.innerHTML = `<span style="color:#f85149">Failed to load Three.js: ${err.message}</span>`;
+    console.error('viz load error', err);
+  }
 }
 
 export function closeViz() {
@@ -68,11 +74,11 @@ export function closeViz() {
 let threeCache = null;
 async function loadThree() {
   if (threeCache) return threeCache;
-  const [threeModule, orbitModule] = await Promise.all([
+  const [THREE, { OrbitControls }] = await Promise.all([
     import(THREE_CDN),
     import(ORBIT_CDN),
   ]);
-  threeCache = { ...threeModule, OrbitControls: orbitModule.OrbitControls };
+  threeCache = { ...THREE, OrbitControls };
   return threeCache;
 }
 
