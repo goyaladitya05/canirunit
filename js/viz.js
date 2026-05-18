@@ -182,7 +182,7 @@ function buildModel(THREE, info) {
   // Vertical axis line
   const axisGeo = new THREE.CylinderGeometry(0.02, 0.02, totalH + layerH * 2, 8);
   const axisMat = new THREE.MeshBasicMaterial({ color: 0x30363d });
-  scene.add(Object.assign(new THREE.Mesh(axisGeo, axisMat), { position: new THREE.Vector3(0, 0, 0) }));
+  scene.add(new THREE.Mesh(axisGeo, axisMat));
 }
 
 function buildLayer(THREE, geos, y, idx, nLayers, nHeads, nKVHeads, hidden, isMoE) {
