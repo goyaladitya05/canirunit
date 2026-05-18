@@ -8,15 +8,7 @@
   <meta property="og:title" content="CanIRunIt">
   <meta property="og:description" content="Check if your GPU can run any HuggingFace model. VRAM estimates across all quantization formats.">
   <meta property="og:type" content="website">
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.min.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"
-    }
-  }
-  </script>
-  <link rel="stylesheet" href="css/reset.css">
+<link rel="stylesheet" href="css/reset.css">
   <link rel="stylesheet" href="css/variables.css">
   <link rel="stylesheet" href="css/layout.css">
   <link rel="stylesheet" href="css/components.css">
@@ -131,7 +123,10 @@
     <button class="viz-close" id="viz-close">✕ Close</button>
   </div>
 
-  <canvas class="viz-canvas" id="viz-canvas"></canvas>
+  <div class="viz-canvases">
+    <canvas id="viz-sidebar-canvas" class="viz-sidebar-canvas"></canvas>
+    <canvas id="viz-detail-canvas" class="viz-detail-canvas"></canvas>
+  </div>
 
   <div class="viz-loading" id="viz-loading" style="display:none">
     <div class="spinner"></div>
@@ -162,11 +157,7 @@
   </div>
 
   <div class="viz-controls-hint">
-    Drag to orbit · Scroll to zoom<br>Click a block for details
-  </div>
-
-  <div id="viz-detail" class="viz-detail">
-    <div id="viz-detail-content"></div>
+    Scroll sidebar to navigate · Click layer to select<br>Prev / Next to step through layers
   </div>
 </div>
 </body>
