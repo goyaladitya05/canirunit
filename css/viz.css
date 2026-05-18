@@ -1,0 +1,234 @@
+/* ---- Architecture Visualizer Overlay ---- */
+
+.viz-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: #080c12;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+
+.viz-overlay.viz-open {
+  opacity: 1;
+  pointer-events: all;
+}
+
+/* Header bar */
+.viz-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  background: linear-gradient(to bottom, rgba(8,12,18,0.95) 70%, transparent);
+  gap: 16px;
+}
+
+.viz-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.viz-subtitle {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  margin-top: 2px;
+}
+
+.viz-close {
+  flex-shrink: 0;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  border-radius: var(--radius);
+  padding: 5px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition);
+}
+
+.viz-close:hover {
+  background: rgba(255,255,255,0.1);
+  color: var(--text-primary);
+}
+
+/* Canvas fills the overlay */
+.viz-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Tooltip */
+.viz-tooltip {
+  position: absolute;
+  z-index: 20;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms ease;
+  max-width: 220px;
+  line-height: 1.6;
+}
+
+.viz-tooltip.visible {
+  opacity: 1;
+}
+
+.viz-tooltip__title {
+  font-weight: 700;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+
+.viz-tooltip__row {
+  color: var(--text-secondary);
+}
+
+.viz-tooltip__row span {
+  color: var(--text-primary);
+}
+
+/* Legend */
+.viz-legend {
+  position: absolute;
+  bottom: 20px;
+  left: 20px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.viz-legend__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+}
+
+.viz-legend__swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+/* Controls hint */
+.viz-controls-hint {
+  position: absolute;
+  bottom: 20px;
+  right: 20px;
+  z-index: 10;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  text-align: right;
+  line-height: 1.8;
+}
+
+/* Loading state inside viz */
+.viz-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-family: var(--font-mono);
+}
+
+/* Layer detail panel (slides in from right on click) */
+.viz-detail {
+  position: absolute;
+  top: 60px;
+  right: 0;
+  bottom: 0;
+  width: 280px;
+  background: rgba(22, 27, 34, 0.92);
+  border-left: 1px solid var(--border);
+  backdrop-filter: blur(8px);
+  padding: 20px;
+  z-index: 15;
+  transform: translateX(100%);
+  transition: transform 200ms ease;
+  overflow-y: auto;
+}
+
+.viz-detail.open {
+  transform: translateX(0);
+}
+
+.viz-detail__title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  margin-bottom: 16px;
+}
+
+.viz-detail__section {
+  margin-bottom: 16px;
+}
+
+.viz-detail__section-label {
+  font-size: 10px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 8px;
+}
+
+.viz-detail__row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border-muted);
+  color: var(--text-secondary);
+}
+
+.viz-detail__row span:last-child {
+  color: var(--text-primary);
+}
+
+.viz-detail__dim-bar {
+  height: 4px;
+  background: var(--bg-hover);
+  border-radius: 2px;
+  margin-top: 4px;
+  overflow: hidden;
+}
+
+.viz-detail__dim-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+}

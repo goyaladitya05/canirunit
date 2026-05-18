@@ -136,6 +136,7 @@ export function renderModelSummary(container, modelInfo) {
         </div>
         <div class="model-card__actions">
           ${findGGUFBtn}
+          ${modelInfo.hasConfig ? `<button class="btn btn--ghost btn--sm" id="view-arch-btn">View Architecture</button>` : ''}
           <a href="${hfUrl}" class="btn btn--ghost btn--sm" target="_blank" rel="noopener">View on HuggingFace &rarr;</a>
         </div>
       </div>

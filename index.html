@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="css/layout.css">
   <link rel="stylesheet" href="css/components.css">
   <link rel="stylesheet" href="css/animations.css">
+  <link rel="stylesheet" href="css/viz.css">
 </head>
 <body>
 
@@ -111,5 +112,54 @@
 </div>
 
 <script type="module" src="js/main.js"></script>
+
+<!-- Architecture Visualizer Overlay -->
+<div id="viz-overlay" class="viz-overlay" role="dialog" aria-modal="true">
+  <div class="viz-header">
+    <div>
+      <div class="viz-title" id="viz-title"></div>
+      <div class="viz-subtitle" id="viz-subtitle"></div>
+    </div>
+    <button class="viz-close" id="viz-close">✕ Close</button>
+  </div>
+
+  <canvas class="viz-canvas" id="viz-canvas"></canvas>
+
+  <div class="viz-loading" id="viz-loading" style="display:none">
+    <div class="spinner"></div>
+    <span>Building architecture…</span>
+  </div>
+
+  <div id="viz-tooltip" class="viz-tooltip"></div>
+
+  <div class="viz-legend">
+    <div class="viz-legend__item">
+      <div class="viz-legend__swatch" style="background:#58a6ff"></div> Attention
+    </div>
+    <div class="viz-legend__item">
+      <div class="viz-legend__swatch" style="background:#79c0ff"></div> KV heads
+    </div>
+    <div class="viz-legend__item">
+      <div class="viz-legend__swatch" style="background:#3fb950"></div> FFN
+    </div>
+    <div class="viz-legend__item">
+      <div class="viz-legend__swatch" style="background:#8b949e"></div> LayerNorm
+    </div>
+    <div class="viz-legend__item">
+      <div class="viz-legend__swatch" style="background:#d29922"></div> Embedding
+    </div>
+    <div class="viz-legend__item" id="viz-legend-lora" style="display:none">
+      <div class="viz-legend__swatch" style="background:#bc8cff"></div> LoRA adapted
+    </div>
+  </div>
+
+  <div class="viz-controls-hint">
+    Drag to orbit · Scroll to zoom<br>Click a block for details
+  </div>
+
+  <div id="viz-detail" class="viz-detail">
+    <div id="viz-detail-content"></div>
+  </div>
+</div>
 </body>
 </html>

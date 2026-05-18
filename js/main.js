@@ -8,6 +8,7 @@ import {
   updateQuantTableSelection, renderTrendingChips, sliderToContext,
 } from './ui.js';
 import { decodeHash, updateHash, clearHash } from './share.js';
+import { openViz, closeViz } from './viz.js';
 
 // ---- State ----
 
@@ -323,7 +324,15 @@ function attachStep2Nav() {
       step1Error.style.display = 'none';
     });
   }
+
+  const archBtn = document.getElementById('view-arch-btn');
+  if (archBtn) {
+    archBtn.addEventListener('click', () => openViz(state.modelInfo));
+  }
 }
+
+document.getElementById('viz-close').addEventListener('click', closeViz);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeViz(); });
 
 // ---- Form submit ----
 
