@@ -1,77 +1,63 @@
-let _token = null;
+const HF = 'https://huggingface.co';
 
-export function setToken(token) {
-  _token = token;
-}
+// Memory only, never persisted
+let token = null;
 
-export function clearToken() {
-  _token = null;
-}
+export const setToken = t => { token = t || null; };
+export const hasToken = () => token !== null;
 
-export function hasToken() {
-  return _token !== null;
-}
-
-function buildHeaders() {
-  if (_token) {
-    return { Authorization: `Bearer ${_token}` };
-  }
-  return {};
-}
-
-function classifyError(status, hadToken) {
-  if (status === 401 || status === 403) {
-    return hadToken ? { type: 'INVALID_TOKEN' } : { type: 'GATED' };
-  }
-  if (status === 404) return { type: 'NOT_FOUND' };
-  if (status === 429) return { type: 'RATE_LIMITED' };
-  return { type: 'SERVER_ERROR', status };
-}
-
-export async function fetchModelData(modelId) {
-  const hadToken = _token !== null;
-  const headers = buildHeaders();
-
-  let modelsRes, configRes;
-
+async function get(url) {
+  let res;
   try {
-    [modelsRes, configRes] = await Promise.all([
-      fetch(`https://huggingface.co/api/models/${modelId}?blobs=true`, { headers }),
-      fetch(`https://huggingface.co/${modelId}/resolve/main/config.json`, { headers }),
-    ]);
+    res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   } catch {
-    throw { type: 'NETWORK_ERROR' };
+    throw { type: 'network' };
   }
-
-  if (!modelsRes.ok) {
-    throw classifyError(modelsRes.status, hadToken);
-  }
-
-  const apiData = await modelsRes.json();
-
-  let configData = null;
-  if (configRes.ok) {
-    try {
-      configData = await configRes.json();
-    } catch {
-      // unparseable config -- treat as missing
-    }
-  } else if (configRes.status === 401 || configRes.status === 403) {
-    throw classifyError(configRes.status, hadToken);
-  }
-
-  return { apiData, configData };
+  if (res.ok) return res.json();
+  if (res.status === 401 || res.status === 403) throw { type: token ? 'badtoken' : 'gated' };
+  if (res.status === 404) throw { type: 'notfound' };
+  if (res.status === 429) throw { type: 'ratelimit' };
+  throw { type: 'server' };
 }
 
-export async function fetchTrendingModels() {
+async function getConfig(id) {
   try {
-    const res = await fetch(
-      'https://huggingface.co/api/models?sort=downloads&direction=-1&limit=8&pipeline_tag=text-generation&full=false'
-    );
-    if (!res.ok) return [];
-    const data = await res.json();
-    if (!Array.isArray(data)) return [];
-    return data.map(m => m.id || m.modelId).filter(Boolean);
+    return { config: await get(`${HF}/${id}/resolve/main/config.json`) };
+  } catch (e) {
+    return { gated: e.type === 'gated' || e.type === 'badtoken' };
+  }
+}
+
+// Some repos ship a stub config.json with only model_type
+const hasLayers = c => c && (c.num_hidden_layers || c.n_layer || c.num_layers || c.text_config);
+
+export async function fetchModel(id) {
+  const [info, own] = await Promise.all([get(`${HF}/api/models/${id}?blobs=true`), getConfig(id)]);
+  if (hasLayers(own.config)) return { info, config: own.config, configFrom: id };
+
+  // Converted repos (GGUF etc.) often lack config.json; use the base model's
+  let base = info.cardData?.base_model;
+  if (Array.isArray(base)) base = base[0];
+  if (typeof base === 'string' && base !== id) {
+    const b = await getConfig(base);
+    if (hasLayers(b.config)) return { info, config: b.config, configFrom: base };
+  }
+  return { info, config: own.config || null, configFrom: own.config ? id : null, configGated: own.gated };
+}
+
+export async function searchModels(query) {
+  try {
+    const list = await get(`${HF}/api/models?search=${encodeURIComponent(query)}&limit=8&sort=downloads&direction=-1`);
+    return list.map(m => m.id);
+  } catch {
+    return [];
+  }
+}
+
+export async function popularModels() {
+  try {
+    const list = await get(`${HF}/api/models?pipeline_tag=text-generation&sort=downloads&direction=-1&limit=8`);
+    return list.map(m => m.id);
   } catch {
     return [];
   }

@@ -1,21 +1,18 @@
 # CanIRunIt
 
-A web tool that tells you whether your hardware can run a HuggingFace model before you download it.
+Will a Hugging Face model run on your machine? Paste a model ID or URL, pick your GPU and system RAM, and see:
 
-Paste a model ID and get storage size, VRAM requirements across quantization formats, and a compatibility check against common GPUs.
+- **The best quant for your rig**, and whether it runs fully on the GPU, with CPU offload, or not at all.
+- **A memory breakdown**: weights, KV cache and runtime overhead against your VRAM.
+- **Context length and KV cache precision** (F16, 8-bit, 4-bit), and how they change memory use.
+- **A rough tokens/sec estimate**, based on memory bandwidth.
+- **How other GPUs compare** for the same model and settings.
 
-## What it covers
+Sizes come from the real files in the repo (GGUF quants, safetensors, GPTQ/AWQ/FP8). It also estimates FP32, FP16, BF16, FP8, INT8 and INT4 sizes, plus common GGUF quants for repos that don't ship any. The KV cache handles GQA, explicit `head_dim`, sliding-window layers, MLA (DeepSeek) and hybrid models. Speed uses active parameters for MoE models. GGUF repos without a config.json borrow the base model's.
 
-**Storage estimates** for FP32, FP16, BF16, INT8, INT4, and 23 GGUF quantization variants (Q4_K_M, IQ3_M, Q8_0, and so on), based on parameter count and bits per weight.
+Gated or private models prompt for a Hugging Face read token. It stays in memory for the tab and is only sent to huggingface.co.
 
-**VRAM requirements** for each quantization format, with a separate KV cache estimate that updates as you adjust the context length slider (512 to 1M tokens).
-
-**Hardware compatibility** across consumer GPUs (RTX 4090, 3090, 4080, 4070, 3080), prosumer cards (A4000, RTX 4000 Ada), cloud instances (A100, H100, A10G, L4, T4), Apple Silicon (unified memory), and CPU-only setups.
-
-**Private and gated models** are supported. If a model requires authentication, the tool prompts for a HuggingFace access token. The token is held in memory for that session only and never stored anywhere.
-
-**Shareable links** encode the model ID and selected quantization in the URL hash, so you can share a direct link to a specific result.
-
+Links are shareable: the URL hash holds the model, quant, context and hardware.
 
 ## License
 

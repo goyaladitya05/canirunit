@@ -1,136 +1,57 @@
-export const HARDWARE = [
-  // Consumer GPUs — RTX 50 series
-  { id: 'rtx5090',    name: 'RTX 5090',     vramGb: 32,   category: 'consumer', bandwidthGBs: 1790 },
-  { id: 'rtx5080',    name: 'RTX 5080',     vramGb: 16,   category: 'consumer', bandwidthGBs: 960  },
+// vram in GB, bw = peak memory bandwidth in GB/s
+const gpu = (group, id, name, vram, bw, extra) => ({ group, id, name, vram, bw, ...extra });
 
-  // Consumer GPUs — RTX 40 series
-  { id: 'rtx4090',    name: 'RTX 4090',     vramGb: 23.5, category: 'consumer', bandwidthGBs: 1008 },
-  { id: 'rtx4080',    name: 'RTX 4080',     vramGb: 15.5, category: 'consumer', bandwidthGBs: 717  },
-  { id: 'rtx4070',    name: 'RTX 4070',     vramGb: 11.5, category: 'consumer', bandwidthGBs: 504  },
-
-  // Consumer GPUs — RTX 30 series
-  { id: 'rtx3090',    name: 'RTX 3090',     vramGb: 23.5, category: 'consumer', bandwidthGBs: 936  },
-  { id: 'rtx3080',    name: 'RTX 3080',     vramGb: 9.5,  category: 'consumer', bandwidthGBs: 760  },
-
-  // Consumer GPUs — AMD
-  { id: 'rx7900xtx',  name: 'RX 7900 XTX',  vramGb: 24,   category: 'consumer', bandwidthGBs: 960  },
-
-  // Prosumer
-  { id: 'rtx4000ada', name: 'RTX 4000 Ada', vramGb: 19.5, category: 'prosumer', bandwidthGBs: 576  },
-  { id: 'a4000',      name: 'A4000',        vramGb: 15.5, category: 'prosumer', bandwidthGBs: 448  },
-
-  // Cloud / Pro
-  { id: 'b200',       name: 'B200',         vramGb: 192,  category: 'cloud',    bandwidthGBs: 8000 },
-  { id: 'h200',       name: 'H200 SXM',     vramGb: 141,  category: 'cloud',    bandwidthGBs: 4800 },
-  { id: 'h100',       name: 'H100 SXM',     vramGb: 79,   category: 'cloud',    bandwidthGBs: 3350 },
-  { id: 'a100_80',    name: 'A100 80GB',    vramGb: 79,   category: 'cloud',    bandwidthGBs: 2039 },
-  { id: 'a100_40',    name: 'A100 40GB',    vramGb: 39,   category: 'cloud',    bandwidthGBs: 1555 },
-  { id: 'l4',         name: 'L4',           vramGb: 22.5, category: 'cloud',    bandwidthGBs: 300  },
-  { id: 'a10g',       name: 'A10G',         vramGb: 21.5, category: 'cloud',    bandwidthGBs: 600  },
-  { id: 't4',         name: 'T4',           vramGb: 14.5, category: 'cloud',    bandwidthGBs: 300  },
-
-  // Apple Silicon (unified memory) -- uses APPLE_PRESETS dropdown
-  { id: 'apple',      name: 'Apple Silicon', vramGb: null, category: 'apple', userInput: true, defaultGb: 16 },
-
-  // CPU / RAM
-  { id: 'cpu',        name: 'CPU (RAM only)', vramGb: null, category: 'cpu',  userInput: true, defaultGb: 32,
-    note: 'Inference via CPU is very slow but possible with enough RAM.' },
+export const GPUS = [
+  gpu('GeForce RTX 50', 'rtx5090', 'RTX 5090', 32, 1792),
+  gpu('GeForce RTX 50', 'rtx5080', 'RTX 5080', 16, 960),
+  gpu('GeForce RTX 50', 'rtx5070ti', 'RTX 5070 Ti', 16, 896),
+  gpu('GeForce RTX 50', 'rtx5070', 'RTX 5070', 12, 672),
+  gpu('GeForce RTX 50', 'rtx5060ti', 'RTX 5060 Ti 16GB', 16, 448),
+  gpu('GeForce RTX 40', 'rtx4090', 'RTX 4090', 24, 1008),
+  gpu('GeForce RTX 40', 'rtx4080', 'RTX 4080 / Super', 16, 717),
+  gpu('GeForce RTX 40', 'rtx4070tis', 'RTX 4070 Ti Super', 16, 672),
+  gpu('GeForce RTX 40', 'rtx4070', 'RTX 4070 / Ti / Super', 12, 504),
+  gpu('GeForce RTX 40', 'rtx4060ti', 'RTX 4060 Ti 16GB', 16, 288),
+  gpu('GeForce RTX 40', 'rtx4060', 'RTX 4060', 8, 272),
+  gpu('GeForce RTX 30', 'rtx3090', 'RTX 3090 / Ti', 24, 936),
+  gpu('GeForce RTX 30', 'rtx3080', 'RTX 3080 10GB', 10, 760),
+  gpu('GeForce RTX 30', 'rtx3060', 'RTX 3060 12GB', 12, 360),
+  gpu('AMD Radeon', 'rx9070xt', 'RX 9070 XT', 16, 640),
+  gpu('AMD Radeon', 'rx7900xtx', 'RX 7900 XTX', 24, 960),
+  gpu('AMD Radeon', 'rx7900xt', 'RX 7900 XT', 20, 800),
+  gpu('AMD Radeon', 'rx7800xt', 'RX 7800 XT', 16, 624),
+  gpu('Intel Arc', 'arcb580', 'Arc B580', 12, 456),
+  gpu('Intel Arc', 'arca770', 'Arc A770 16GB', 16, 560),
+  gpu('Workstation', 'rtxpro6000', 'RTX PRO 6000 Blackwell', 96, 1792),
+  gpu('Workstation', 'rtx6000ada', 'RTX 6000 Ada', 48, 960),
+  gpu('Workstation', 'a6000', 'RTX A6000', 48, 768),
+  gpu('Workstation', 'rtx4000ada', 'RTX 4000 Ada', 20, 360),
+  // GPU share of a 128 GB unified pool; no separate RAM to offload into
+  gpu('Unified memory', 'dgxspark', 'DGX Spark 128GB', 120, 273, { unified: true }),
+  gpu('Unified memory', 'strixhalo', 'Ryzen AI Max+ 395 128GB', 96, 256, { unified: true }),
+  gpu('Datacenter', 'b200', 'B200', 180, 8000),
+  gpu('Datacenter', 'h200', 'H200', 141, 4800),
+  gpu('Datacenter', 'h100', 'H100 SXM', 80, 3350),
+  gpu('Datacenter', 'a100_80', 'A100 80GB', 80, 2039),
+  gpu('Datacenter', 'a100_40', 'A100 40GB', 40, 1555),
+  gpu('Datacenter', 'l40s', 'L40S', 48, 864),
+  gpu('Datacenter', 'a10g', 'A10G', 24, 600),
+  gpu('Datacenter', 'l4', 'L4', 24, 300),
+  gpu('Datacenter', 't4', 'T4', 16, 320),
 ];
 
-// Apple Silicon presets with chip bandwidth (GB/s).
-// group field used for <optgroup> headings.
-export const APPLE_PRESETS = [
-  { label: 'M4 16GB',        ram: 16,  bandwidth: 120, group: 'M4' },
-  { label: 'M4 32GB',        ram: 32,  bandwidth: 120, group: 'M4' },
-  { label: 'M4 Pro 24GB',    ram: 24,  bandwidth: 273, group: 'M4' },
-  { label: 'M4 Pro 48GB',    ram: 48,  bandwidth: 273, group: 'M4' },
-  { label: 'M4 Pro 96GB',    ram: 96,  bandwidth: 273, group: 'M4' },
-  { label: 'M4 Max 36GB',    ram: 36,  bandwidth: 546, group: 'M4' },
-  { label: 'M4 Max 48GB',    ram: 48,  bandwidth: 546, group: 'M4' },
-  { label: 'M4 Max 64GB',    ram: 64,  bandwidth: 546, group: 'M4' },
-  { label: 'M4 Max 128GB',   ram: 128, bandwidth: 546, group: 'M4' },
-  { label: 'M3 8GB',         ram: 8,   bandwidth: 100, group: 'M3' },
-  { label: 'M3 16GB',        ram: 16,  bandwidth: 100, group: 'M3' },
-  { label: 'M3 24GB',        ram: 24,  bandwidth: 100, group: 'M3' },
-  { label: 'M3 Pro 18GB',    ram: 18,  bandwidth: 153, group: 'M3' },
-  { label: 'M3 Pro 36GB',    ram: 36,  bandwidth: 153, group: 'M3' },
-  { label: 'M3 Max 36GB',    ram: 36,  bandwidth: 300, group: 'M3' },
-  { label: 'M3 Max 48GB',    ram: 48,  bandwidth: 300, group: 'M3' },
-  { label: 'M3 Max 64GB',    ram: 64,  bandwidth: 300, group: 'M3' },
-  { label: 'M3 Max 96GB',    ram: 96,  bandwidth: 300, group: 'M3' },
-  { label: 'M3 Max 128GB',   ram: 128, bandwidth: 300, group: 'M3' },
-  { label: 'M2 8GB',         ram: 8,   bandwidth: 100, group: 'M2' },
-  { label: 'M2 16GB',        ram: 16,  bandwidth: 100, group: 'M2' },
-  { label: 'M2 24GB',        ram: 24,  bandwidth: 100, group: 'M2' },
-  { label: 'M2 Pro 16GB',    ram: 16,  bandwidth: 200, group: 'M2' },
-  { label: 'M2 Pro 32GB',    ram: 32,  bandwidth: 200, group: 'M2' },
-  { label: 'M2 Max 32GB',    ram: 32,  bandwidth: 400, group: 'M2' },
-  { label: 'M2 Max 64GB',    ram: 64,  bandwidth: 400, group: 'M2' },
-  { label: 'M2 Max 96GB',    ram: 96,  bandwidth: 400, group: 'M2' },
-  { label: 'M2 Ultra 64GB',  ram: 64,  bandwidth: 800, group: 'M2' },
-  { label: 'M2 Ultra 128GB', ram: 128, bandwidth: 800, group: 'M2' },
-  { label: 'M2 Ultra 192GB', ram: 192, bandwidth: 800, group: 'M2' },
-  { label: 'M1 8GB',         ram: 8,   bandwidth: 68,  group: 'M1' },
-  { label: 'M1 16GB',        ram: 16,  bandwidth: 68,  group: 'M1' },
-  { label: 'M1 Pro 16GB',    ram: 16,  bandwidth: 200, group: 'M1' },
-  { label: 'M1 Pro 32GB',    ram: 32,  bandwidth: 200, group: 'M1' },
-  { label: 'M1 Max 32GB',    ram: 32,  bandwidth: 400, group: 'M1' },
-  { label: 'M1 Max 64GB',    ram: 64,  bandwidth: 400, group: 'M1' },
-  { label: 'M1 Ultra 64GB',  ram: 64,  bandwidth: 800, group: 'M1' },
-  { label: 'M1 Ultra 128GB', ram: 128, bandwidth: 800, group: 'M1' },
+export const RAM = [
+  { id: 'ddr4-16', label: '16 GB DDR4', gb: 16, bw: 51 },
+  { id: 'ddr4-32', label: '32 GB DDR4', gb: 32, bw: 51 },
+  { id: 'ddr4-64', label: '64 GB DDR4', gb: 64, bw: 51 },
+  { id: 'ddr5-16', label: '16 GB DDR5', gb: 16, bw: 90 },
+  { id: 'ddr5-32', label: '32 GB DDR5', gb: 32, bw: 90 },
+  { id: 'ddr5-64', label: '64 GB DDR5', gb: 64, bw: 90 },
+  { id: 'ddr5-96', label: '96 GB DDR5', gb: 96, bw: 90 },
+  { id: 'ddr5-128', label: '128 GB DDR5', gb: 128, bw: 90 },
+  { id: 'lpddr5x-32', label: '32 GB LPDDR5X (laptop)', gb: 32, bw: 120 },
+  { id: 'server-256', label: '256 GB DDR5, 8-channel server', gb: 256, bw: 307 },
+  { id: 'server-768', label: '768 GB DDR5, 12-channel server', gb: 768, bw: 460 },
 ];
 
-export const CPU_PRESETS = [
-  // Laptop LPDDR5 (soldered, high-bandwidth for size)
-  { label: '8 GB',   ram: 8,   bandwidth: 51,  group: 'Laptop (LPDDR5)'          },
-  { label: '16 GB',  ram: 16,  bandwidth: 68,  group: 'Laptop (LPDDR5)'          },
-  { label: '32 GB',  ram: 32,  bandwidth: 68,  group: 'Laptop (LPDDR5)'          },
-  { label: '64 GB',  ram: 64,  bandwidth: 68,  group: 'Laptop (LPDDR5)'          },
-  // Desktop DDR4
-  { label: '8 GB',   ram: 8,   bandwidth: 26,  group: 'Desktop DDR4 (single-ch)' },
-  { label: '16 GB',  ram: 16,  bandwidth: 51,  group: 'Desktop DDR4 (dual-ch)'   },
-  { label: '32 GB',  ram: 32,  bandwidth: 51,  group: 'Desktop DDR4 (dual-ch)'   },
-  { label: '64 GB',  ram: 64,  bandwidth: 51,  group: 'Desktop DDR4 (dual-ch)'   },
-  // Desktop DDR5
-  { label: '16 GB',  ram: 16,  bandwidth: 89,  group: 'Desktop DDR5 (dual-ch)'   },
-  { label: '32 GB',  ram: 32,  bandwidth: 89,  group: 'Desktop DDR5 (dual-ch)'   },
-  { label: '64 GB',  ram: 64,  bandwidth: 89,  group: 'Desktop DDR5 (dual-ch)'   },
-  { label: '128 GB', ram: 128, bandwidth: 89,  group: 'Desktop DDR5 (dual-ch)'   },
-  // Workstation / HEDT quad-channel DDR5
-  { label: '128 GB', ram: 128, bandwidth: 179, group: 'Workstation DDR5 (quad-ch)'},
-  { label: '256 GB', ram: 256, bandwidth: 179, group: 'Workstation DDR5 (quad-ch)'},
-  { label: '512 GB', ram: 512, bandwidth: 179, group: 'Workstation DDR5 (quad-ch)'},
-];
-
-export const CATEGORY_LABELS = {
-  consumer: 'Consumer',
-  prosumer: 'Prosumer',
-  cloud: 'Cloud / Pro',
-  apple: 'Apple Silicon',
-  cpu: 'CPU',
-};
-
-export function scoreCompatibility(requiredBytes, availableGb) {
-  const availableBytes = availableGb * 1e9;
-  return requiredBytes / availableBytes;
-}
-
-export function compatClass(ratio) {
-  if (ratio < 0.70) return 'green';
-  if (ratio < 0.95) return 'yellow';
-  return 'red';
-}
-
-export function compatLabel(ratio) {
-  if (ratio <= 1.0 && ratio < 0.70) return 'Fits comfortably';
-  if (ratio <= 1.0 && ratio < 0.95) return 'Fits (tight)';
-  if (ratio <= 1.0) return 'Barely fits';
-  return "Won't fit";
-}
-
-export function effectiveVram(hw, userInputGb) {
-  if (!hw.userInput) return hw.vramGb;
-  const entered = userInputGb ?? hw.defaultGb ?? 16;
-  if (hw.id === 'apple') return Math.max(1, entered - 4);
-  return Math.max(1, entered);
-}
+export const DEFAULT_RIG = { gpu: 'rtx4090', count: 1, ram: 'ddr5-32' };

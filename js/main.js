@@ -1,369 +1,283 @@
-import { fetchModelData, fetchTrendingModels, setToken, clearToken, hasToken } from './api.js';
-import { parseModelInfo } from './parser.js';
-import { calcAllQuantRows, calcGGUFRows, calcKVCacheBytes, calcVRAMBytes, calcStorageBytes, getQuant, formatBytes } from './calculator.js';
-import { HARDWARE, APPLE_PRESETS, CPU_PRESETS, scoreCompatibility, compatClass, compatLabel, effectiveVram } from './hardware.js';
+import { fetchModel, searchModels, popularModels, setToken, hasToken } from './api.js';
+import { parseModel } from './model.js';
+import { memory, fit, best } from './estimate.js';
+import { GPUS, RAM, DEFAULT_RIG } from './hardware.js';
 import {
-  renderModelSummary, renderQuantTable, renderHardwareGrid, renderContextSlider,
-  renderError, showTokenPrompt, renderTokenBar, showLoading, hideLoading,
-  updateQuantTableSelection, renderTrendingChips, sliderToContext,
-} from './ui.js';
-import { decodeHash, updateHash, clearHash } from './share.js';
+  html, mount, ctxLabel, gpuOptions, popularView, headView, verdictView, controlsView, variantsView, compareView,
+} from './view.js';
 
-// ---- State ----
+const $ = id => document.getElementById(id);
 
-const state = {
-  modelId: null,
-  modelInfo: null,
-  activeQuantKey: 'fp16',
-  contextLength: 4096,
-  userVramOverrides: {},
-  userBandwidth: {},      // { hwId: bandwidthGBs } -- set for Apple presets
-  gpuMultiplier: 1,       // 1 / 2 / 4 tensor-parallel GPU count
-  applePresetIdx: 0,      // index into APPLE_PRESETS
-  cpuPresetIdx: 9,        // index into CPU_PRESETS (default: 32 GB DDR5 dual-ch)
-  hasToken: false,
+const state = { model: null, ctxSteps: [], ctxIdx: 0, kv: 'f16', pick: null, rig: loadRig() };
+let loadSeq = 0;
+let pendingId = null;
+
+
+function loadRig() {
+  try {
+    return { ...DEFAULT_RIG, ...JSON.parse(localStorage.getItem('rig')) };
+  } catch {
+    return { ...DEFAULT_RIG };
+  }
+}
+
+function saveRig() {
+  try { localStorage.setItem('rig', JSON.stringify(state.rig)); } catch {}
+}
+
+function rig(gpuId = state.rig.gpu) {
+  return {
+    gpu: GPUS.find(g => g.id === gpuId) || null,
+    count: state.rig.count,
+    ram: RAM.find(r => r.id === state.rig.ram) || RAM[4],
+  };
+}
+
+function syncRigInputs() {
+  mount($('gpu'), gpuOptions(state.rig.gpu));
+  $('count').value = String(state.rig.count);
+  $('count').disabled = !state.rig.gpu;
+  $('ram').value = state.rig.ram;
+}
+
+
+const ctx = () => state.ctxSteps[state.ctxIdx];
+
+function evaluate(r) {
+  return state.model.rows.map(row => {
+    const mem = memory(state.model, row, ctx(), state.kv);
+    return { row, mem, fit: fit(state.model, row, mem, r) };
+  });
+}
+
+function update() {
+  const m = state.model;
+  if (!m) return;
+  if (!m.rows.length) {
+    mount($('verdict'), html`<p class="note">Couldn't find weight files or a parameter count in this repo.</p>`);
+    return;
+  }
+  const r = rig();
+  const results = evaluate(r);
+  const auto = best(results);
+  const sel = results.find(x => x.row.key === state.pick) || auto || results[results.length - 1];
+
+  mount($('verdict'), verdictView(sel, auto, r, ctx(), m));
+  mount($('variants'), variantsView(m, results, sel.row.key, auto?.row.key));
+  if ($('compare').open) renderCompare();
+  writeHash();
+}
+
+function renderCompare() {
+  const list = GPUS.map(gpu => ({ gpu, pick: best(evaluate(rig(gpu.id))) }));
+  mount($('compare-body'), compareView(list, state.rig.count, state.rig.gpu));
+}
+
+// Up to 1M even past the native max (RoPE scaling), with the native max as its own stop
+function contextSteps(max) {
+  const steps = [];
+  for (let t = 1024; t <= 1048576; t *= 2) steps.push(t);
+  if (max && max < 1048576 && !steps.includes(max)) steps.push(max);
+  return steps.sort((a, b) => a - b);
+}
+
+function nearestStep(steps, target) {
+  let idx = 0;
+  steps.forEach((s, i) => { if (s <= target) idx = i; });
+  return idx;
+}
+
+
+const ERRORS = {
+  notfound: 'Model not found. Check the ID, or paste the Hugging Face URL.',
+  ratelimit: 'Hugging Face is rate limiting requests. Wait a moment, or add a token.',
+  network: 'Network error. Check your connection and try again.',
+  server: 'Hugging Face returned an error. Try again in a moment.',
 };
 
-// ---- DOM refs ----
-
-const step1 = document.getElementById('step-1');
-const step2 = document.getElementById('step-2');
-const step3 = document.getElementById('step-3');
-const step4 = document.getElementById('step-4');
-const step5 = document.getElementById('step-5');
-
-const modelForm = document.getElementById('model-form');
-const modelInput = document.getElementById('model-input');
-const inputError = document.getElementById('input-error');
-const step1Error = document.getElementById('step1-error');
-const step2Content = document.getElementById('step2-content');
-const step3Content = document.getElementById('step3-content');
-const step4Content = document.getElementById('step4-content');
-const step5Content = document.getElementById('step5-content');
-const trendingWrap = document.getElementById('trending-wrap');
-
-// ---- Step visibility ----
-
-function showStep(n) {
-  [step1, step2, step3, step4, step5].forEach((el, i) => {
-    el.classList.toggle('step--active', i + 1 === n);
-  });
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+function showMessage(text) {
+  $('message').textContent = text || '';
+  $('message').hidden = !text;
 }
 
-function showResultSteps() {
-  step1.classList.remove('step--active');
-  [step2, step3, step4, step5].forEach(el => el.classList.add('step--active'));
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-// ---- Helpers ----
-
-function getActiveRow() {
-  const rows = calcAllQuantRows(state.modelInfo, state.contextLength);
-  return rows.find(r => r.key === state.activeQuantKey) || rows[0];
-}
-
-function getAllRows() {
-  const info = state.modelInfo;
-  if (info.repoFormat === 'gguf') {
-    return calcGGUFRows(info, info.ggufFiles, state.contextLength);
-  }
-  return calcAllQuantRows(info, state.contextLength);
-}
-
-function reRenderHardwareGrid() {
-  const activeRow = getActiveRow();
-  const allRows = getAllRows();
-  renderHardwareGrid(
-    step4Content, state.modelInfo, activeRow, state.userVramOverrides,
-    state.contextLength, state.gpuMultiplier, state.userBandwidth, allRows, state.applePresetIdx, state.cpuPresetIdx
-  );
-  attachHardwareListeners();
-  attachMultiGPUListeners();
-}
-
-// ---- Core fetch + render flow ----
-
-async function loadModel(modelId) {
-  state.modelId = modelId;
-  showLoading('Fetching model data...');
-  step1Error.style.display = 'none';
-
-  let result;
+async function load(id, opts = {}) {
+  const seq = ++loadSeq;
+  showMessage('');
+  $('check').disabled = true;
+  $('check').textContent = 'Checking…';
   try {
-    result = await fetchModelData(modelId);
-  } catch (err) {
-    hideLoading();
+    const data = await fetchModel(id);
+    if (seq !== loadSeq) return;
+    const m = parseModel(id, data.info, data.config, data.configFrom);
+    m.configGated = data.configGated;
+    state.model = m;
+    state.pick = opts.q || null;
+    state.kv = opts.kv in { f16: 1, q8: 1, q4: 1 } ? opts.kv : state.kv;
+    state.ctxSteps = contextSteps(m.maxCtx);
+    state.ctxIdx = nearestStep(state.ctxSteps, opts.ctx || Math.min(8192, m.maxCtx || 8192));
 
-    if (err.type === 'GATED') {
-      showTokenPrompt(
-        `This model is gated or private. Enter your HuggingFace access token to continue.<br><br>
-         Your token is used only for this request and is never stored.
-         <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">Get your token &rarr;</a>`,
-        async (token) => {
-          setToken(token);
-          state.hasToken = true;
-          await loadModel(modelId);
-        },
-        null
-      );
-      return;
+    mount($('head'), headView(m, hasToken()));
+    mount($('controls'), controlsView(m, state.ctxSteps, state.ctxIdx, state.kv));
+    document.body.classList.add('has-result');
+    $('result').hidden = false;
+    update();
+  } catch (e) {
+    if (seq !== loadSeq) return;
+    state.model = null;
+    $('result').hidden = true;
+    document.body.classList.remove('has-result');
+    if (e.type === 'gated' || e.type === 'badtoken') askToken(id, e.type === 'badtoken');
+    else showMessage(ERRORS[e.type] || 'Something went wrong.');
+  } finally {
+    if (seq === loadSeq) {
+      $('check').disabled = false;
+      $('check').textContent = 'Check';
     }
-
-    if (err.type === 'INVALID_TOKEN') {
-      showTokenPrompt(
-        `Your token was rejected by HuggingFace. It may be expired or lack read access.<br><br>
-         <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">Manage your tokens &rarr;</a>`,
-        async (token) => {
-          setToken(token);
-          await loadModel(modelId);
-        },
-        null
-      );
-      return;
-    }
-
-    step1Error.style.display = 'block';
-    renderError(step1Error, err);
-    return;
-  }
-
-  hideLoading();
-
-  const modelInfo = parseModelInfo(modelId, result.apiData, result.configData);
-  state.modelInfo = modelInfo;
-  state.contextLength = Math.min(modelInfo.contextLength, 4096);
-
-  // Pick a sensible default quant key based on repo format
-  if (modelInfo.repoFormat === 'gguf' && modelInfo.ggufFiles.length > 0) {
-    const preferred = modelInfo.ggufFiles.find(f => f.quantKey === 'Q4_K_M')
-      || modelInfo.ggufFiles.find(f => f.quantKey === 'Q5_K_M')
-      || modelInfo.ggufFiles[0];
-    state.activeQuantKey = preferred.quantKey || preferred.filename;
-  } else {
-    state.activeQuantKey = 'fp16';
-  }
-
-  renderResults();
-  showResultSteps();
-
-  if (state.hasToken) {
-    renderTokenBar(document.querySelector('.step-nav') || step2Content, () => {
-      clearToken();
-      state.hasToken = false;
-      state.modelId = null;
-      state.modelInfo = null;
-      showStep(1);
-      clearHash();
-    });
   }
 }
 
-function renderResults() {
-  const allRows = getAllRows();
-  const activeRow = allRows.find(r => r.key === state.activeQuantKey) || allRows[0];
-  if (activeRow) state.activeQuantKey = activeRow.key;
-
-  renderModelSummary(step2Content, state.modelInfo);
-  renderContextSlider(step3Content, state.modelInfo, activeRow, state.contextLength);
-  renderHardwareGrid(
-    step4Content, state.modelInfo, activeRow, state.userVramOverrides,
-    state.contextLength, state.gpuMultiplier, state.userBandwidth, allRows, state.applePresetIdx, state.cpuPresetIdx
-  );
-  renderQuantTable(step5Content, state.modelInfo, allRows, state.activeQuantKey);
-
-  attachQuantTableListeners();
-  attachHardwareListeners();
-  attachMultiGPUListeners();
-  attachSliderListener();
-  attachStep2Nav();
-
-  updateHash(state.modelId, state.activeQuantKey);
+// Accepts org/name or a huggingface.co / hf.co URL
+function toModelId(input) {
+  const path = input.trim().replace(/^https?:\/\//, '').replace(/^(www\.)?(huggingface\.co|hf\.co)\//, '');
+  const id = path.split(/[?#]/)[0].split('/').filter(Boolean).slice(0, 2).join('/');
+  return /^[\w.-]+(\/[\w.-]+)?$/.test(id) ? id : null;
 }
 
-// ---- Event listeners ----
+function submit(raw) {
+  const id = toModelId(raw);
+  if (!id) return showMessage('Enter a model ID like Qwen/Qwen3-8B, or a Hugging Face model URL.');
+  $('q').value = id;
+  load(id);
+}
 
-function attachQuantTableListeners() {
-  document.querySelectorAll('.quant-row').forEach(row => {
-    row.addEventListener('click', () => {
-      const key = row.dataset.quant;
-      if (key === state.activeQuantKey) return;
-      state.activeQuantKey = key;
-      updateQuantTableSelection(key);
-      updateHash(state.modelId, key);
-      reRenderHardwareGrid();
-      const activeRow = getActiveRow();
-      renderContextSlider(step3Content, state.modelInfo, activeRow, state.contextLength);
-      attachSliderListener();
-    });
+
+function askToken(id, rejected) {
+  pendingId = id;
+  $('token-why').textContent = rejected
+    ? 'That token was rejected. It may be expired or lack access to this model.'
+    : `Hugging Face won't show ${id} without a token. It's gated, private, or doesn't exist.`;
+  $('token-input').value = '';
+  $('token-dialog').showModal();
+}
+
+$('token-dialog').addEventListener('close', () => {
+  const token = $('token-input').value.trim();
+  if ($('token-dialog').returnValue === 'ok' && token && pendingId) {
+    setToken(token);
+    load(pendingId);
+  }
+});
+
+
+function writeHash() {
+  const p = new URLSearchParams({
+    model: state.model.id, ctx: ctx(), kv: state.kv,
+    gpu: state.rig.gpu || 'none', n: state.rig.count, ram: state.rig.ram,
   });
+  if (state.pick) p.set('q', state.pick);
+  history.replaceState(null, '', `#${p.toString().replace(/%2F/g, '/')}`);
 }
 
-
-function attachHardwareListeners() {
-  // CPU number input
-  document.querySelectorAll('.hw-card__input').forEach(input => {
-    input.addEventListener('change', () => {
-      const hwId = input.dataset.hw;
-      const val = parseFloat(input.value);
-      if (!isNaN(val) && val > 0) {
-        state.userVramOverrides[hwId] = val;
-        reRenderHardwareGrid();
-      }
-    });
-  });
-
-  // Apple Silicon preset dropdown
-  const appleSelect = document.getElementById('hw-select-apple');
-  if (appleSelect) {
-    appleSelect.addEventListener('change', () => {
-      const idx = parseInt(appleSelect.value, 10);
-      if (isNaN(idx)) return;
-      state.applePresetIdx = idx;
-      const preset = APPLE_PRESETS[idx];
-      state.userVramOverrides['apple'] = preset.ram;
-      state.userBandwidth['apple'] = preset.bandwidth;
-      reRenderHardwareGrid();
-    });
+function readHash() {
+  const h = location.hash.slice(1);
+  if (!h) return null;
+  if (!h.includes('model=')) {
+    const [model, q] = h.split('?q=');  // old format: #org/name?q=KEY
+    return { model, q };
   }
+  return Object.fromEntries(new URLSearchParams(h));
+}
 
-  // CPU RAM preset dropdown
-  const cpuSelect = document.getElementById('hw-select-cpu');
-  if (cpuSelect) {
-    cpuSelect.addEventListener('change', () => {
-      const idx = parseInt(cpuSelect.value, 10);
-      if (isNaN(idx)) return;
-      state.cpuPresetIdx = idx;
-      state.userVramOverrides['cpu'] = CPU_PRESETS[idx].ram;
-      reRenderHardwareGrid();
-    });
+function loadFromHash() {
+  const h = readHash();
+  const id = h?.model && toModelId(h.model);
+  if (!id) return;
+  // Shared rig isn't saved until the user changes it
+  if (h.gpu) {
+    state.rig = {
+      gpu: GPUS.some(g => g.id === h.gpu) ? h.gpu : '',
+      count: [1, 2, 4, 8].includes(+h.n) ? +h.n : 1,
+      ram: RAM.some(r => r.id === h.ram) ? h.ram : state.rig.ram,
+    };
+    syncRigInputs();
   }
+  $('q').value = id;
+  load(id, { q: h.q, ctx: +h.ctx, kv: h.kv });
 }
 
-function attachMultiGPUListeners() {
-  document.querySelectorAll('.gpu-mult-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const mult = parseInt(btn.dataset.mult, 10);
-      if (mult === state.gpuMultiplier) return;
-      state.gpuMultiplier = mult;
-      reRenderHardwareGrid();
-    });
-  });
-}
 
-function attachSliderListener() {
-  const slider = document.getElementById('ctx-slider');
-  if (!slider) return;
-
-  slider.addEventListener('input', () => {
-    const ctx = sliderToContext(parseInt(slider.value, 10));
-    state.contextLength = ctx;
-
-    const display = document.getElementById('ctx-display');
-    if (display) display.textContent = formatContextLabel(ctx) + ' tokens';
-
-    const modelInfo = state.modelInfo;
-    const activeQuantObj = getQuant(state.activeQuantKey);
-    if (!activeQuantObj) return;
-
-    const storageBytes = calcStorageBytes(modelInfo.parameterCount, activeQuantObj.bpw);
-    const vramBytes = calcVRAMBytes(storageBytes);
-    const kvBytes = modelInfo.hasConfig ? calcKVCacheBytes(modelInfo, ctx) : 0;
-    const totalVram = vramBytes + kvBytes;
-
-    const kvEl = document.getElementById('kv-size');
-    const totalEl = document.getElementById('total-vram');
-    if (kvEl) kvEl.textContent = (kvBytes / 1e9).toFixed(3) + ' GB';
-    if (totalEl) totalEl.textContent = (totalVram / 1e9).toFixed(2) + ' GB';
-
-    updateQuantTableKV(modelInfo, ctx);
-    reRenderHardwareGrid();
-  });
-}
-
-function updateQuantTableKV(modelInfo, contextLength) {
-  const rows = calcAllQuantRows(modelInfo, contextLength);
-  document.querySelectorAll('.quant-row').forEach(tr => {
-    const key = tr.dataset.quant;
-    const row = rows.find(r => r.key === key);
-    if (!row) return;
-    const cells = tr.querySelectorAll('td');
-    if (modelInfo.hasConfig && cells.length >= 6) {
-      cells[4].textContent = row.kvBytes > 0 ? formatBytes(row.kvBytes) : '-';
-      cells[5].textContent = formatBytes(row.totalVram);
-    }
-  });
-}
-
-function formatContextLabel(tokens) {
-  if (tokens >= 1048576) return '1M';
-  if (tokens >= 524288) return '512K';
-  if (tokens >= 262144) return '256K';
-  if (tokens >= 131072) return '128K';
-  if (tokens >= 65536) return '64K';
-  if (tokens >= 32768) return '32K';
-  if (tokens >= 16384) return '16K';
-  if (tokens >= 8192) return '8K';
-  if (tokens >= 4096) return '4K';
-  if (tokens >= 2048) return '2K';
-  if (tokens >= 1024) return '1K';
-  return tokens.toString();
-}
-
-function attachStep2Nav() {
-  const backBtn = document.getElementById('back-to-1');
-  if (backBtn) {
-    backBtn.addEventListener('click', () => {
-      state.modelId = null;
-      state.modelInfo = null;
-      showStep(1);
-      clearHash();
-      modelInput.value = '';
-      step1Error.style.display = 'none';
-    });
-  }
-}
-
-// ---- Form submit ----
-
-modelForm.addEventListener('submit', async (e) => {
+$('search').addEventListener('submit', e => {
   e.preventDefault();
-  const raw = modelInput.value.trim();
-  if (!raw) return;
+  submit($('q').value);
+});
 
-  if (!/^[\w.\-]+\/[\w.\-]+$/.test(raw) && !/^[\w.\-]+$/.test(raw)) {
-    inputError.textContent = 'Invalid model ID format. Example: mistralai/Mistral-7B-v0.1';
-    inputError.style.display = 'block';
-    return;
+let searchTimer, searchSeq = 0;
+$('q').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  const text = $('q').value.trim();
+  if (text.length < 3 || text.includes('huggingface.co')) return;
+  searchTimer = setTimeout(async () => {
+    const seq = ++searchSeq;
+    const ids = await searchModels(text);
+    if (seq !== searchSeq) return;
+    $('suggest').replaceChildren(...ids.map(id => new Option(id)));
+  }, 250);
+});
+
+$('popular').addEventListener('click', e => {
+  const btn = e.target.closest('[data-model]');
+  if (btn) submit(btn.dataset.model);
+});
+
+$('rig').addEventListener('change', () => {
+  state.rig = { gpu: $('gpu').value, count: +$('count').value, ram: $('ram').value };
+  $('count').disabled = !state.rig.gpu;
+  saveRig();
+  update();
+});
+
+$('result').addEventListener('input', e => {
+  if (e.target.id === 'ctx') {
+    state.ctxIdx = +e.target.value;
+    $('ctx-out').textContent = ctxLabel(ctx());
+    update();
+  } else if (e.target.name === 'kv') {
+    state.kv = e.target.value;
+    update();
   }
-
-  inputError.style.display = 'none';
-  await loadModel(raw);
 });
 
-// ---- Trending chip clicks ----
-
-trendingWrap.addEventListener('click', (e) => {
-  const chip = e.target.closest('.trending-chip');
-  if (!chip) return;
-  const modelId = chip.dataset.model;
-  modelInput.value = modelId;
-  inputError.style.display = 'none';
-  loadModel(modelId);
+$('result').addEventListener('click', e => {
+  const action = e.target.closest('[data-action]')?.dataset.action;
+  if (action === 'auto') {
+    state.pick = null;
+    update();
+  } else if (action === 'token') {
+    askToken(state.model.id, false);
+  } else if (action === 'clear-token') {
+    setToken(null);
+    load(state.model.id);
+  } else {
+    const tr = e.target.closest('tr[data-key]');
+    if (tr && !e.target.closest('a')) {
+      state.pick = tr.dataset.key;
+      update();
+    }
+  }
 });
 
-// ---- Shareable URL on load ----
-
-const hashData = decodeHash();
-if (hashData?.modelId) {
-  modelInput.value = hashData.modelId;
-  if (hashData.quantKey) state.activeQuantKey = hashData.quantKey;
-  loadModel(hashData.modelId);
-}
-
-// ---- Fetch trending (non-blocking) ----
-
-fetchTrendingModels().then(models => {
-  renderTrendingChips(trendingWrap, models);
+$('result').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.matches('tr[data-key]')) e.target.click();
 });
+
+$('compare').addEventListener('toggle', () => {
+  if ($('compare').open) renderCompare();
+});
+
+window.addEventListener('hashchange', loadFromHash);
+
+
+mount($('ram'), html`${RAM.map(r => html`<option value="${r.id}">${r.label}</option>`)}`);
+syncRigInputs();
+loadFromHash();
+popularModels().then(ids => mount($('popular'), popularView(ids)));
