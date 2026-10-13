@@ -6,7 +6,7 @@ const PRECISIONS = [
   ['FP8', 8, /^FP8/], ['INT8', 8, /INT8|8-bit/], ['INT4', 4.5, /INT4|4-bit/],
 ];
 // Typical llama.cpp bits/weight, estimated for repos without GGUF files
-const GGUF_QUANTS = [['Q8_0', 8.5], ['Q6_K', 6.56], ['Q5_K_M', 5.69], ['Q4_K_M', 4.85], ['Q3_K_M', 3.91], ['Q2_K', 3.35]];
+const GGUF_QUANTS = [['Q8_0', 8.5], ['Q4_K_M', 4.85], ['Q2_K', 3.35]];
 
 export function parseModel(id, info, config, configFrom) {
   const c = config ? { ...config, ...config.text_config } : null;
